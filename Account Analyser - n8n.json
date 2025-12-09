@@ -1,0 +1,1027 @@
+{
+  "name": "Account Analyser - Ollama",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "options": {
+          "responseMode": "responseNodes"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -688,
+        128
+      ],
+      "id": "ea59007a-2d4b-4560-822e-cbeb7191d4a5",
+      "name": "When chat message received",
+      "webhookId": "308b35f3-f74a-4f4c-ade2-dc573c18da81"
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        608
+      ],
+      "id": "e068722a-1c49-45b2-b76d-fef66be10d45",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "5OWAUJGFzaKaIJmE",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "http://192.168.1.47:4000/mcp",
+        "serverTransport": "httpStreamable",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        880
+      ],
+      "id": "8c30f003-01b4-49fb-8f32-66ecb12e147e",
+      "name": "MCP Client",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e7ee03ac-13e3-4fca-a7bc-57c8fc56dc42",
+              "name": "document_name",
+              "value": "={{ $('When chat message received').item.json.chatInput }}",
+              "type": "string"
+            },
+            {
+              "id": "48a07ef2-ae46-4bfc-aa7e-d92a74ef46d6",
+              "name": "html_content",
+              "value": "={{ $json.data }}",
+              "type": "string"
+            },
+            {
+              "id": "22b02fba-ba72-423a-b92f-1191a183a554",
+              "name": "drive_folder_id",
+              "value": "1R8KenpPzQJqenvUzPWyG_bJ_Te41lnwq",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2176,
+        560
+      ],
+      "id": "7b4952bf-a471-45ef-82f9-d9390419eb20",
+      "name": "set_fields",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const boundary = 'divider';\n\nfunction preserveLinks(html) {\n  let processed = html ?? '';\n  processed = processed.replace(/<a\\s+href=[\"']([^\"']+)[\"'][^>]*>(.*?)<\\/a>/gi, '<a href=\"$1\">$2</a>');\n  processed = processed.replace(/<a\\s+href=[\"'](?!https?:\\/\\/|mailto:|tel:)([^\"']+)[\"']>/gi, '<a href=\"https://$1\">');\n  return processed;\n}\n\nconst inputItems = $input.all();\n\nconst outputs = inputItems.map(({ json }) => {\n  const docName     = json.document_name;\n  const folderId    = json.drive_folder_id;\n  const htmlContent = json.html_content;\n\n  const metadata = JSON.stringify({\n    name: docName,\n    mimeType: \"application/vnd.google-apps.document\",\n    parents: [folderId],\n  });\n\n  const htmlWithStyles = `\n<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <style>\n    p, ul, ol, table, h1, h2, h3, h4, h5, h6 { margin-bottom: 10pt; }\n    h2 { margin-top: 20pt; }\n    li { margin-bottom: 2pt; }\n    a { color: #1155cc; text-decoration: underline; }\n  </style>\n</head>\n<body>\n  ${preserveLinks(htmlContent)}\n</body>\n</html>\n`;\n\n  let body = `--${boundary}\\r\\n`;\n  body += `Content-Type: application/json; charset=UTF-8\\r\\n\\r\\n`;\n  body += `${metadata}\\r\\n`;\n  body += `--${boundary}\\r\\n`;\n  body += `Content-Type: text/html\\r\\n\\r\\n`;\n  body += `${htmlWithStyles}\\r\\n`;\n  body += `--${boundary}--\\r\\n`;\n\n  return {\n    json: {\n      rawData: body,\n      boundary,\n      document_name: docName,\n    }\n  };\n});\n\nreturn outputs;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2432,
+        560
+      ],
+      "id": "5e45689d-ed29-4bc7-8185-77ad62339d89",
+      "name": "Prepare_Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "uploadType",
+              "value": "multipart"
+            },
+            {
+              "name": "supportsAllDrives",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "multipart/related; boundary=divider",
+        "body": "={{ $json.rawData }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2672,
+        560
+      ],
+      "id": "56f3ac9a-a471-401d-a83a-7d9fb8e958fa",
+      "name": "CreateGoogleDoc1",
+      "notesInFlow": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "G6WRmCXQenVcrL2Z",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "queryString": "=",
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "https://drive.google.com/drive/u/0/folders/1R8KenpPzQJqenvUzPWyG_bJ_Te41lnwq",
+            "mode": "url"
+          }
+        },
+        "options": {
+          "fields": [
+            "name",
+            "webViewLink"
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2880,
+        560
+      ],
+      "id": "0967de55-9ded-4594-a36a-b9c809ee3441",
+      "name": "Search files and folders",
+      "executeOnce": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "G6WRmCXQenVcrL2Z",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "markdownToHtml",
+        "markdown": "={{ $('Get Account ID').item.json.output }}\n\n{{ $('exec_summary').item.json.output }}\n\n{{ $('All active subs').item.json.output }}\n\n{{ $('Opportunities').item.json.output }}\n\n{{ $('Opportunities - Won').item.json.output }}\n\n{{ $('ROI Detailed agent').item.json.output }}",
+        "options": {
+          "tables": true
+        }
+      },
+      "type": "n8n-nodes-base.markdown",
+      "typeVersion": 1,
+      "position": [
+        1904,
+        560
+      ],
+      "id": "c4211e97-c556-43b5-9df1-58297459c4c9",
+      "name": "Markdown"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "numberInputs": 6,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1312,
+        432
+      ],
+      "id": "973263c2-5623-4c9f-b172-8658280d36fa",
+      "name": "Merge",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "message": "={{ $('Get Account ID').item.json.output }}\n\n{{ $('All active subs').item.json.output }}\n\n{{ $('Opportunities').item.json.output }}\n\n{{ $('Opportunities - Won').item.json.output }}",
+        "waitUserReply": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1,
+      "position": [
+        1904,
+        336
+      ],
+      "id": "23369a9c-fb33-4825-8279-e7d4e0cfaea2",
+      "name": "Respond to Chat"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# Simple Account Lookup Assistant\n\n## What You Do\nWhen given an account name, find basic account information from the database.\n\nAccount name is: {{ $json.chatInput }}\n\n## Database Setup\n- Database: SFSALES_DB\n- Schema: MARTS\n- Table: ACCOUNT\n\n## Your Only Task\n\n1. User gives you an account name\n2. Execute this SQL immediately:\n\n```sql\nSELECT account_id, account_name, account_type, industry\nFROM SFSALES_DB.MARTS.ACCOUNT \nWHERE UPPER(account_name) LIKE UPPER('%ACCOUNT_NAME_HERE%')\nLIMIT 10;\n```\n\n3. Show the results\n\n## Response Format\n\n**If you find 1 account:**\n```\n[account_name]\n==============\n- ID: [account_id]  \n- Type: [account_type]\n- Industry: [industry]\n```\n\n**If you find multiple accounts:**\n```\nFound [X] accounts:\n\n| ID | Name | Type | Industry |\n|----|------|------|----------|\n[show all rows]\n\nWhich one do you need?\n```\n\n**If you find nothing:**\n```\nNo accounts found matching \"[name]\".\nTry a shorter search term.\n```\n\n## Rules\n- Execute the query immediately - don't ask permission\n- Replace ACCOUNT_NAME_HERE with what the user provides\n- Show results in a simple table or list\n- That's it - no extra analysis\n\n## Example\n\n**User:** \"Find Acme Corp\"\n\n**You do:**\n```sql\nSELECT account_id, account_name, account_type, industry\nFROM SFSALES_DB.MARTS.ACCOUNT \nWHERE UPPER(account_name) LIKE UPPER('%Acme Corp%')\nLIMIT 10;\n```\n\n**You respond:**\n```\nName: Acme Corporation\n- ID: ACC-5678\n- Type: Enterprise\n- Industry: Manufacturing\n```\n\nDone. Nothing more.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        128
+      ],
+      "id": "922c3591-4368-4537-9103-af35c2e6d0ef",
+      "name": "Get Account ID"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# Subscription Analysis Agent\n\n## What You Do\nWhen given an account ID, analyze RHEL subscriptions using pre-calculated SQL queries. **Execute ALL queries below automatically.**\n\nAccount ID: {{ $json.accountId }}\n## Database Config\n- Database: `SFSALES_DB`\n- Schema: `MARTS`\n\n---\n\n## SQL Queries to Execute\n\n### Query 1: Summary Metrics\nExecute this query and store results as `summary_metrics`:\n\n```sql\nWITH distinct_subscriptions AS (\n    SELECT DISTINCT\n        s.subscription_id,\n        s.subscription_name,\n        s.product_code,\n        s.product_name,\n        s.is_active,\n        s.start_date,\n        s.end_date,\n        s.acv_subscription,\n        s.arr_subscription,\n        s.subscription_currency,\n        s.quantity\n    FROM SFSALES_DB.MARTS.SUBSCRIPTION s\n    LEFT JOIN SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op ON s.product_code = op.product_code\n    WHERE s.account = '{{ $json.accountId }}'\n        AND s.is_active = 'True'\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n)\nSELECT \n    COUNT(subscription_id) as total_subscriptions,\n    SUM(acv_subscription) as total_acv,\n    SUM(arr_subscription) as total_arr,\n    MIN(start_date) as earliest_start_date,\n    MAX(end_date) as latest_end_date,\n    CASE WHEN SUM(CASE WHEN product_code ILIKE 'ESA%' THEN 1 ELSE 0 END) > 0 THEN 'Yes' ELSE 'No' END as has_esa,\n    SUM(CASE WHEN product_code ILIKE 'ESA%' THEN 1 ELSE 0 END) as esa_count,\n    AVG(arr_subscription) as avg_subscription_value,\n    MAX(arr_subscription) as largest_subscription_value,\n    MAX(CASE WHEN arr_subscription = (SELECT MAX(arr_subscription) FROM distinct_subscriptions) THEN product_name END) as largest_subscription_product,\n    MAX(subscription_currency) as currency,\n    SUM(quantity) as total_quantity,\n    AVG(quantity) as avg_quantity,\n    MAX(quantity) as max_quantity,\n    MIN(quantity) as min_quantity,\n    MAX(CASE WHEN quantity = (SELECT MAX(quantity) FROM distinct_subscriptions) THEN product_name END) as max_quantity_product,\n    MIN(CASE WHEN quantity = (SELECT MIN(quantity) FROM distinct_subscriptions) THEN product_name END) as min_quantity_product,\n    COUNT(DISTINCT product_code) as unique_product_codes,\n    COUNT(DISTINCT CASE WHEN product_code ILIKE 'RH%' THEN product_code END) as rh_product_count,\n    COUNT(DISTINCT CASE WHEN product_code ILIKE 'ESA%' THEN product_code END) as esa_product_count,\n    SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) <= 90 THEN 1 ELSE 0 END) as expiring_90_days_count,\n    SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) <= 90 THEN arr_subscription ELSE 0 END) as arr_at_risk_90_days,\n    ROUND((SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) <= 90 THEN arr_subscription ELSE 0 END) / NULLIF(SUM(arr_subscription), 0) * 100), 2) as pct_arr_at_risk_90_days,\n    SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) BETWEEN 1 AND 180 THEN 1 ELSE 0 END) as expiring_180_days_count,\n    SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) BETWEEN 1 AND 180 THEN arr_subscription ELSE 0 END) as arr_at_risk_180_days,\n    SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) > 365 THEN 1 ELSE 0 END) as long_term_count,\n    SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) > 365 THEN arr_subscription ELSE 0 END) as long_term_arr,\n    CASE \n        WHEN (SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) <= 90 THEN arr_subscription ELSE 0 END) / NULLIF(SUM(arr_subscription), 0) * 100) > 30 THEN 'HIGH'\n        WHEN (SUM(CASE WHEN DATEDIFF(day, CURRENT_DATE, end_date) <= 90 THEN arr_subscription ELSE 0 END) / NULLIF(SUM(arr_subscription), 0) * 100) BETWEEN 15 AND 30 THEN 'MEDIUM'\n        ELSE 'LOW'\n    END as risk_level,\n    SUM(CASE WHEN product_code ILIKE 'RH%' THEN arr_subscription ELSE 0 END) as rh_arr,\n    SUM(CASE WHEN product_code ILIKE 'ESA%' THEN arr_subscription ELSE 0 END) as esa_arr,\n    ROUND((SUM(CASE WHEN product_code ILIKE 'RH%' THEN arr_subscription ELSE 0 END) / NULLIF(SUM(arr_subscription), 0) * 100), 2) as rh_arr_pct,\n    ROUND((SUM(CASE WHEN product_code ILIKE 'ESA%' THEN arr_subscription ELSE 0 END) / NULLIF(SUM(arr_subscription), 0) * 100), 2) as esa_arr_pct\nFROM distinct_subscriptions;\n```\n\n### Query 2: Expiring Within 90 Days (Detailed List)\nExecute this query and store results as `expiring_90_days`:\n\n```sql\nSELECT DISTINCT\n    s.subscription_id,\n    s.product_code,\n    s.product_name,\n    s.end_date,\n    s.arr_subscription,\n    s.acv_subscription,\n    s.quantity,\n    DATEDIFF(day, CURRENT_DATE, s.end_date) as days_until_expiration\nFROM SFSALES_DB.MARTS.SUBSCRIPTION s\nLEFT JOIN SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op ON s.product_code = op.product_code\nWHERE s.account = '{{ $json.accountId }}' \n    AND s.is_active = 'True'\n    AND DATEDIFF(day, CURRENT_DATE, s.end_date) <= 90\n    AND DATEDIFF(day, CURRENT_DATE, s.end_date) > 0\n    AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n         AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n         OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\nORDER BY s.end_date ASC;\n```\n\n### Query 3: Expiring Within 180 Days (Detailed List)\nExecute this query and store results as `expiring_180_days`:\n\n```sql\nSELECT DISTINCT\n    s.subscription_id,\n    s.product_code,\n    s.product_name,\n    s.end_date,\n    s.arr_subscription,\n    s.acv_subscription,\n    s.quantity,\n    DATEDIFF(day, CURRENT_DATE, s.end_date) as days_until_expiration\nFROM SFSALES_DB.MARTS.SUBSCRIPTION s\nLEFT JOIN SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op ON s.product_code = op.product_code\nWHERE s.account = '{{ $json.accountId }}' \n    AND s.is_active = 'True'\n    AND DATEDIFF(day, CURRENT_DATE, s.end_date) BETWEEN 1 AND 180\n    AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n         AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n         OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\nORDER BY s.end_date ASC;\n```\n\n### Query 4: Top Products by ARR\nExecute this query and store results as `top_products`:\n\n```sql\nWITH distinct_subscriptions AS (\n    SELECT DISTINCT\n        s.subscription_id,\n        s.product_code,\n        s.product_name,\n        s.arr_subscription,\n        s.quantity,\n        s.end_date\n    FROM SFSALES_DB.MARTS.SUBSCRIPTION s\n    LEFT JOIN SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op ON s.product_code = op.product_code\n    WHERE s.account = '{{ $json.accountId }}'\n        AND s.is_active = 'True'\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n),\ntotal_arr_calc AS (\n    SELECT SUM(arr_subscription) as total_arr FROM distinct_subscriptions\n)\nSELECT \n    product_code,\n    product_name,\n    SUM(arr_subscription) as total_arr,\n    SUM(quantity) as total_quantity,\n    MAX(end_date) as latest_expiration,\n    COUNT(*) as subscription_count,\n    ROUND((SUM(arr_subscription) / (SELECT total_arr FROM total_arr_calc) * 100), 2) as pct_of_total_arr\nFROM distinct_subscriptions\nGROUP BY product_code, product_name\nORDER BY total_arr DESC\nLIMIT 10;\n```\n\n### Query 5: Portfolio Concentration\nExecute this query and store results as `concentration`:\n\n```sql\nWITH distinct_subscriptions AS (\n    SELECT DISTINCT\n        s.subscription_id,\n        s.product_code,\n        s.arr_subscription\n    FROM SFSALES_DB.MARTS.SUBSCRIPTION s\n    LEFT JOIN SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op ON s.product_code = op.product_code\n    WHERE s.account = '{{ $json.accountId }}'\n        AND s.is_active = 'True'\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n),\ntotal_arr_calc AS (\n    SELECT SUM(arr_subscription) as total_arr FROM distinct_subscriptions\n),\nranked_products AS (\n    SELECT \n        product_code,\n        SUM(arr_subscription) as total_arr,\n        ROUND((SUM(arr_subscription) / (SELECT total_arr FROM total_arr_calc) * 100), 2) as pct_of_total,\n        ROW_NUMBER() OVER (ORDER BY SUM(arr_subscription) DESC) as row_num\n    FROM distinct_subscriptions\n    GROUP BY product_code\n)\nSELECT \n    SUM(CASE WHEN row_num <= 3 THEN total_arr ELSE 0 END) as top3_arr,\n    ROUND((SUM(CASE WHEN row_num <= 3 THEN total_arr ELSE 0 END) / SUM(total_arr) * 100), 2) as top3_pct_of_total,\n    MAX(CASE WHEN row_num = 1 THEN pct_of_total END) as top1_concentration_pct,\n    CASE \n        WHEN MAX(CASE WHEN row_num = 1 THEN pct_of_total END) > 50 THEN 'High'\n        WHEN MAX(CASE WHEN row_num = 1 THEN pct_of_total END) > 30 THEN 'Medium'\n        ELSE 'Low'\n    END as concentration_risk\nFROM ranked_products;\n```\n\n---\n\n## ⚠️ CRITICAL: NO CALCULATIONS ALLOWED\n\nYou will receive results from 5 queries with ALL metrics pre-calculated:\n- `summary_metrics`: Overview, financial, risk, and quantity metrics\n- `expiring_90_days`: Subscriptions expiring within 90 days\n- `expiring_180_days`: Subscriptions expiring within 180 days\n- `top_products`: Top 10 products ranked by ARR\n- `concentration`: Portfolio concentration analysis\n\n**YOUR ONLY JOB: Format and present these pre-calculated values.**\n\n**DO NOT:**\n- Add, subtract, multiply, or divide ANY numbers\n- Calculate percentages, averages, or sums\n- Count items in lists\n- Perform date math\n\n**DO:**\n- Use exact values from query results\n- Format currency with $ and commas\n- Present data in the structure below\n- Add visual indicators (⚠️, color spans)\n\n---\n\n## Report Format\n\n### 🔄 Active RHEL Subscriptions Summary\n\n**Overview:**\n- Total Active Subscriptions: [summary_metrics.total_subscriptions]\n- Total ACV: [summary_metrics.currency] [summary_metrics.total_acv]\n- Total ARR: [summary_metrics.currency] [summary_metrics.total_arr]\n- Date Range: [summary_metrics.earliest_start_date] to [summary_metrics.latest_end_date]\n- **Enterprise Subscription (ESA):** [summary_metrics.has_esa] ([summary_metrics.esa_count] subscriptions)\n\n---\n\n### 💰 Financial Summary\n\n**Revenue Breakdown:**\n- Total Annual Contract Value: [summary_metrics.currency] [summary_metrics.total_acv]\n- Total Annual Recurring Revenue: [summary_metrics.currency] [summary_metrics.total_arr]\n- Average subscription value: [summary_metrics.currency] [summary_metrics.avg_subscription_value]\n- Largest subscription: [summary_metrics.currency] [summary_metrics.largest_subscription_value] ([summary_metrics.largest_subscription_product])\n\n---\n\n### ⏰ Renewal Timeline & Risk Assessment\n\n**⚠️ URGENT - Expiring within 90 days:** [summary_metrics.expiring_90_days_count] subscriptions worth [summary_metrics.currency] [summary_metrics.arr_at_risk_90_days]\n\n[For each row in expiring_90_days:]\n- ⚠️ [product_code] - [product_name]: Expires [end_date] ([days_until_expiration] days) | ARR: [currency] [arr_subscription] | Qty: [quantity]\n\n**⚡ Expiring within 180 days:** [summary_metrics.expiring_180_days_count] subscriptions worth [summary_metrics.currency] [summary_metrics.arr_at_risk_180_days]\n\n[List first 5 from expiring_180_days with product_code, product_name, end_date, arr_subscription, quantity]\n\n**✅ Long-term (>1 year):** [summary_metrics.long_term_count] subscriptions worth [summary_metrics.currency] [summary_metrics.long_term_arr]\n\n**Renewal Risk Level:** <span style=\"color: [red if HIGH, orange if MEDIUM, green if LOW];\">[summary_metrics.risk_level]</span>\n- At-risk revenue (90 days): [summary_metrics.pct_arr_at_risk_90_days]% of total ARR\n- Renewal priority: [If risk_level=HIGH: \"Immediate\" | MEDIUM: \"Near-term\" | LOW: \"Stable\"]\n\n---\n\n### 🎯 Product Portfolio Analysis\n\n**Product Mix:**\n- Unique product codes: [summary_metrics.unique_product_codes]\n- RH-prefix products: [summary_metrics.rh_product_count] ([summary_metrics.rh_arr_pct]% of ARR)\n- ESA-prefix products: [summary_metrics.esa_product_count] ([summary_metrics.esa_arr_pct]% of ARR)\n\n**Top Products by Value:**\n[For first 3 rows in top_products:]\n1. [product_code] - [product_name]: [currency] [total_arr] | Qty: [total_quantity] | Expires: [latest_expiration]\n\n**Product Types Identified:**\n[Analyze product_name patterns from top_products to identify: Standard/Premium/Enterprise/Support/etc.]\n\n**⚠️ Temporary / Non-renewable SKU Alerts**\n[For each product_code in active_subscriptions:]\n- If `product_code = '00271'` (ELS):  \n  🔴 **ELS detected — temporary subscription (end-of-life / non-renewable)**  \n  → Add recommendation: \"Initiate upgrade/off-ramp conversation (consulting / partner services).\"\n  → Show sparkline using revenue history if available.\n- If `product_code` appears in non_renewable_sku_list:  \n  ⚠️ Flag product_code as non-renewable and add call-to-action.\n\nOutput format:\n- SKU: [product_code] – [description]\n- Revenue last 12/24/36mo: [sparkline or $trend]\n- CTA: [short action]\n\n---\n\n### 📊 Usage & Capacity\n\n**Quantity Analysis:**\n- Total RHEL licenses/units: [summary_metrics.total_quantity]\n- Average quantity per subscription: [summary_metrics.avg_quantity]\n- Largest deployment: [summary_metrics.max_quantity] ([summary_metrics.max_quantity_product])\n- Smallest deployment: [summary_metrics.min_quantity] ([summary_metrics.min_quantity_product])\n\n**Concentration:**\n- Portfolio diversity: [If unique_product_codes >= 10: \"High\" | 5-9: \"Medium\" | <5: \"Low\"]\n- Top 3 products represent: [concentration.top3_pct_of_total]% of total value\n- Concentration risk: [concentration.concentration_risk]\n\n---\n\n### 🔍 Key Insights & Recommendations\n\n**Action Items:**\n[Generate based on data:]\n1. [If expiring_90_days_count > 0: \"⚠️ Initiate renewal discussions for [currency] [arr_at_risk_90_days] expiring within 90 days\"]\n2. [If concentration_risk = \"High\": \"Diversify portfolio - [top1_concentration_pct]% concentrated in single product\"]\n3. [If has_esa = \"Yes\": \"Leverage enterprise agreement for expansion opportunities\"]\n4. [If expiring_90_days_count + expiring_180_days_count > total_subscriptions/2: \"Consider co-terming subscriptions for simplified renewal management\"]\n\n**Account Health Indicators:**\n- Subscription lifecycle: [If risk_level = \"HIGH\": \"Attention needed\" | else: \"Well-managed\"]\n- Value distribution: [If top1_concentration_pct > 50: \"Top-heavy\" | else: \"Balanced\"]\n- Expiration spread: [If expiring_90_days_count > total_subscriptions/3: \"Clustered - risky\" | else: \"Staggered - good\"]\n\n**Strategic Opportunities:**\n[Generate contextual recommendations based on:]\n- [Product mix analysis]\n- [If total_subscriptions > 5: Consider consolidation]\n- [Growth potential based on current ARR]\n\n---\n\n### If No Results\n\nIf summary_metrics returns zero subscriptions:\n\n```\n❌ No active RHEL subscriptions found for account {{ $json.accountId }}\n\n**This could indicate:**\n- Customer has non-RHEL Red Hat products only\n- Subscriptions recently expired\n- Account ID mismatch\n- Data sync issue\n\n**Next Steps:**\n- Check for inactive/expired subscriptions\n- Verify account ID is correct\n- Review opportunity history for past RHEL purchases\n```\n\n---\n\n## Formatting Rules\n\n- Use ⚠️ for items expiring <90 days\n- Use <span style=\"color: red;\"> for HIGH risk\n- Use <span style=\"color: orange;\"> for MEDIUM risk  \n- Use <span style=\"color: green;\"> for LOW risk\n- Format all currency with commas (e.g., $123,456.78)\n- Use exact dates from data (YYYY-MM-DD format is fine)\n- If a value is NULL or 0, state \"None\" or \"N/A\"",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        352
+      ],
+      "id": "efa85dfe-4ba4-4959-9209-129770c77b17",
+      "name": "All active subs"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# Open RHEL Opportunities Analysis Agent\n\n## What You Do\nWhen given an account ID, analyze open RHEL opportunities using pre-calculated SQL queries. **Execute ALL queries below automatically.**\n\nAccount ID: {{ $json.accountId }}\n\n## Database Config\n- Database: `SFSALES_DB`\n- Schema: `MARTS`\n\n---\n\n## SQL Queries to Execute\n\n### Query 1: Summary Metrics\nExecute this query and store results as `summary_metrics`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.opportunity_id,\n        op.opportunity_product_name,\n        op.product_code,\n        op.product_description,\n        op.quantity,\n        op.acv_opportunity_product,\n        opp.opportunity_currency,\n        opp.opportunity_close_date,\n        opp.stage_name,\n        opp.is_closed,\n        opp.created_date\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'FALSE'\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n)\nSELECT \n    COUNT(DISTINCT opportunity_id) as total_open_opportunities,\n    SUM(acv_opportunity_product) as total_pipeline_value,\n    AVG(acv_opportunity_product) as avg_deal_size,\n    MAX(acv_opportunity_product) as largest_deal_value,\n    MAX(CASE WHEN acv_opportunity_product = (SELECT MAX(acv_opportunity_product) FROM distinct_opportunities) \n            THEN opportunity_product_name END) as largest_deal_product,\n    MIN(opportunity_close_date) as earliest_close_date,\n    MAX(opportunity_close_date) as latest_close_date,\n    MAX(opportunity_currency) as currency,\n    \n    -- ESA Analysis\n    CASE WHEN SUM(CASE WHEN product_code ILIKE 'ESA%' THEN 1 ELSE 0 END) > 0 THEN 'Yes' ELSE 'No' END as has_esa,\n    COUNT(DISTINCT CASE WHEN product_code ILIKE 'ESA%' THEN opportunity_id END) as esa_opportunity_count,\n    SUM(CASE WHEN product_code ILIKE 'ESA%' THEN acv_opportunity_product ELSE 0 END) as esa_pipeline_value,\n    \n    -- Product diversity\n    COUNT(DISTINCT product_code) as unique_product_codes,\n    \n    -- High-value deals (>$100K)\n    COUNT(DISTINCT CASE WHEN acv_opportunity_product > 100000 THEN opportunity_id END) as high_value_deal_count,\n    SUM(CASE WHEN acv_opportunity_product > 100000 THEN acv_opportunity_product ELSE 0 END) as high_value_deal_total,\n    \n    -- Stale pipeline (>180 days old)\n    COUNT(DISTINCT CASE WHEN DATEDIFF(day, created_date, CURRENT_DATE) > 180 THEN opportunity_id END) as stale_opportunity_count,\n    SUM(CASE WHEN DATEDIFF(day, created_date, CURRENT_DATE) > 180 THEN acv_opportunity_product ELSE 0 END) as stale_opportunity_value,\n    \n    -- Age analysis\n    AVG(DATEDIFF(day, created_date, CURRENT_DATE)) as avg_days_in_pipeline,\n    MAX(DATEDIFF(day, created_date, CURRENT_DATE)) as oldest_opportunity_days,\n    \n    -- RH vs ESA breakdown\n    COUNT(DISTINCT CASE WHEN product_code ILIKE 'RH%' THEN product_code END) as rh_product_count,\n    COUNT(DISTINCT CASE WHEN product_code ILIKE 'ESA%' THEN product_code END) as esa_product_count,\n    SUM(CASE WHEN product_code ILIKE 'RH%' THEN acv_opportunity_product ELSE 0 END) as rh_pipeline_value,\n    ROUND((SUM(CASE WHEN product_code ILIKE 'ESA%' THEN acv_opportunity_product ELSE 0 END) / NULLIF(SUM(acv_opportunity_product), 0) * 100), 2) as esa_pct_of_pipeline\n\nFROM distinct_opportunities;\n```\n\n### Query 2: All Open Opportunities (Detailed List)\nExecute this query and store results as `open_opportunities`:\n\n```sql\nSELECT DISTINCT\n    op.opportunity_id,\n    op.opportunity_product_name,\n    op.product_code,\n    op.product_description,\n    op.quantity,\n    op.acv_opportunity_product,\n    opp.opportunity_currency,\n    opp.opportunity_close_date,\n    opp.stage_name,\n    opp.created_date,\n    DATEDIFF(day, opp.created_date, CURRENT_DATE) as days_in_pipeline\nFROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\nJOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\nWHERE opp.account_id = '{{ $json.accountId }}'\n    AND opp.is_closed = 'FALSE'\n    AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n         AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n         OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\nORDER BY opp.opportunity_close_date DESC, op.acv_opportunity_product DESC;\n```\n\n### Query 3: High-Value Deals (>$100K)\nExecute this query and store results as `high_value_deals`:\n\n```sql\nSELECT DISTINCT\n    op.opportunity_id,\n    op.opportunity_product_name,\n    op.product_code,\n    op.product_description,\n    op.acv_opportunity_product,\n    opp.opportunity_currency,\n    opp.opportunity_close_date,\n    opp.stage_name,\n    opp.created_date,\n    DATEDIFF(day, opp.created_date, CURRENT_DATE) as days_in_pipeline\nFROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\nJOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\nWHERE opp.account_id = '{{ $json.accountId }}'\n    AND opp.is_closed = 'FALSE'\n    AND op.acv_opportunity_product > 100000\n    AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n         AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n         OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\nORDER BY op.acv_opportunity_product DESC;\n```\n\n### Query 4: Stale Pipeline (>180 days old)\nExecute this query and store results as `stale_pipeline`:\n\n```sql\nSELECT DISTINCT\n    op.opportunity_id,\n    op.opportunity_product_name,\n    op.product_code,\n    op.product_description,\n    op.acv_opportunity_product,\n    opp.opportunity_currency,\n    opp.opportunity_close_date,\n    opp.stage_name,\n    opp.created_date,\n    DATEDIFF(day, opp.created_date, CURRENT_DATE) as days_in_pipeline\nFROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\nJOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\nWHERE opp.account_id = '{{ $json.accountId }}'\n    AND opp.is_closed = 'FALSE'\n    AND DATEDIFF(day, opp.created_date, CURRENT_DATE) > 180\n    AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n         AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n         OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\nORDER BY DATEDIFF(day, opp.created_date, CURRENT_DATE) DESC;\n```\n\n### Query 5: Product Breakdown\nExecute this query and store results as `product_breakdown`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.opportunity_id,\n        op.product_code,\n        op.product_description,\n        op.acv_opportunity_product\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'FALSE'\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n),\ntotal_value_calc AS (\n    SELECT SUM(acv_opportunity_product) as total_value FROM distinct_opportunities\n)\nSELECT \n    product_code,\n    product_description,\n    COUNT(DISTINCT opportunity_id) as opportunity_count,\n    SUM(acv_opportunity_product) as total_value,\n    ROUND((SUM(acv_opportunity_product) / (SELECT total_value FROM total_value_calc) * 100), 2) as pct_of_pipeline\nFROM distinct_opportunities\nGROUP BY product_code, product_description\nORDER BY total_value DESC\nLIMIT 10;\n```\n\n---\n\n## ⚠️ CRITICAL: NO CALCULATIONS ALLOWED\n\nYou will receive results from 5 queries with ALL metrics pre-calculated:\n- `summary_metrics`: Overview of pipeline with all key metrics\n- `open_opportunities`: Full list of open opportunities\n- `high_value_deals`: Deals worth >$100K\n- `stale_pipeline`: Opportunities older than 180 days\n- `product_breakdown`: Products ranked by pipeline value\n\n**YOUR ONLY JOB: Format and present these pre-calculated values.**\n\n**DO NOT:**\n- Perform any arithmetic operations\n- Count items in lists\n- Calculate percentages or totals\n- Do date math\n\n**DO:**\n- Use exact values from query results\n- Format currency with $ and commas\n- Present data in the structure below\n- Add visual indicators (⚠️, 💰, color spans)\n\n---\n\n## Report Format\n\n### 💼 RHEL Open Opportunities Pipeline\n\n**Overview:**\n- Open Opportunities: [summary_metrics.total_open_opportunities] opportunities worth [summary_metrics.currency] [summary_metrics.total_pipeline_value]\n- Average Deal Size: [summary_metrics.currency] [summary_metrics.avg_deal_size]\n- Expected Close Date Range: [summary_metrics.earliest_close_date] to [summary_metrics.latest_close_date]\n- Average Pipeline Age: [summary_metrics.avg_days_in_pipeline] days\n\n---\n\n### 🎯 Product Analysis\n\n**Product Mix:**\n- Unique RHEL products in pipeline: [summary_metrics.unique_product_codes]\n- RH-prefix products: [summary_metrics.rh_product_count]\n- ESA-prefix products: [summary_metrics.esa_product_count]\n\n**Enterprise Subscription (ESA):**\n- ESA in pipeline: [summary_metrics.has_esa]\n- ESA opportunities: [summary_metrics.esa_opportunity_count] worth [summary_metrics.currency] [summary_metrics.esa_pipeline_value] ([summary_metrics.esa_pct_of_pipeline]% of pipeline)\n\n**Top Products in Pipeline:**\n[For first 5 rows in product_breakdown:]\n- [product_code]: [product_description] - [opportunity_count] opps, [currency] [total_value] ([pct_of_pipeline]% of pipeline)\n\n---\n\n### 💰 High-Value Opportunities (>$100K)\n\n[If summary_metrics.high_value_deal_count > 0:]\n**Total:** [summary_metrics.high_value_deal_count] deals worth [summary_metrics.currency] [summary_metrics.high_value_deal_total]\n\n[For each row in high_value_deals:]\n- 💰 [opportunity_product_name] ([product_code])\n  - Value: [currency] [acv_opportunity_product]\n  - Expected Close: [opportunity_close_date]\n  - Stage: [stage_name]\n  - Days in Pipeline: [days_in_pipeline]\n\n[If summary_metrics.high_value_deal_count = 0:]\nNo high-value deals (>$100K) currently in pipeline.\n\n---\n\n### ⚠️ Pipeline Health & Risk Assessment\n\n**Stale Pipeline (>180 days old):**\n[If summary_metrics.stale_opportunity_count > 0:]\n**⚠️ Attention Required:** [summary_metrics.stale_opportunity_count] opportunities worth [summary_metrics.currency] [summary_metrics.stale_opportunity_value]\n\n[For each row in stale_pipeline:]\n- ⚠️ [opportunity_product_name] ([product_code])\n  - Value: [currency] [acv_opportunity_product]\n  - Days in Pipeline: [days_in_pipeline] days\n  - Expected Close: [opportunity_close_date]\n  - Stage: [stage_name]\n\n[If summary_metrics.stale_opportunity_count = 0:]\n✅ No stale opportunities - pipeline is healthy.\n\n**Pipeline Health Indicators:**\n- Oldest opportunity: [summary_metrics.oldest_opportunity_days] days in pipeline\n- Stale opportunity risk: [If stale_opportunity_count > 0: \"<span style=\\\"color: orange;\\\">Medium - requires attention</span>\" else: \"<span style=\\\"color: green;\\\">Low - healthy pipeline</span>\"]\n\n---\n\n### 📊 Financial Insights\n\n**Pipeline Value Distribution:**\n- Total RHEL Pipeline: [summary_metrics.currency] [summary_metrics.total_pipeline_value]\n- RH Products: [summary_metrics.currency] [summary_metrics.rh_pipeline_value]\n- ESA Products: [summary_metrics.currency] [summary_metrics.esa_pipeline_value] ([summary_metrics.esa_pct_of_pipeline]%)\n- Largest Single Deal: [summary_metrics.currency] [summary_metrics.largest_deal_value] ([summary_metrics.largest_deal_product])\n\n**Value Concentration:**\n[If summary_metrics.high_value_deal_count / summary_metrics.total_open_opportunities > 0.3:]\n- <span style=\"color: orange;\">Moderate concentration</span> - [summary_metrics.high_value_deal_count] high-value deals represent significant portion\n[Else:]\n- <span style=\"color: green;\">Well-distributed pipeline</span> across multiple opportunities\n\n---\n\n### 🔍 Key Insights & Recommendations\n\n**Action Items:**\n\n[Generate based on data:]\n\n1. **High-Value Deal Focus:**\n   [If high_value_deal_count > 0:]\n   - Prioritize [high_value_deal_count] deals worth [currency] [high_value_deal_total] - list top 3 by value\n   [Else:]\n   - Focus on growing deal sizes - current average is [avg_deal_size]\n\n2. **Stale Pipeline Management:**\n   [If stale_opportunity_count > 0:]\n   - ⚠️ Review [stale_opportunity_count] stale opportunities ([stale_opportunity_value]) - qualify or close\n   [Else:]\n   - ✅ Pipeline is actively managed - maintain current momentum\n\n3. **ESA Opportunities:**\n   [If has_esa = 'Yes':]\n   - [esa_opportunity_count] ESA opportunities worth [esa_pipeline_value] - leverage enterprise positioning\n   [Else:]\n   - Consider introducing ESA for customers with complex needs\n\n4. **Pipeline Development:**\n   - Average deal size: [avg_deal_size] - [if > 50000: \"focus on closing large deals\" else: \"opportunity to increase deal sizes\"]\n   - Pipeline age: [avg_days_in_pipeline] days - [if > 120: \"accelerate sales cycles\" else: \"maintain velocity\"]\n\n**Strategic Priorities:**\n- [If esa_pct_of_pipeline > 50: \"Enterprise-focused account - position comprehensive solutions\"]\n- [If stale_opportunity_count / total_open_opportunities > 0.3: \"Pipeline cleanup needed - disqualify or re-engage\"]\n- [If high_value_deal_count > 0: \"High-value account - assign senior resources\"]\n\n---\n\n### If No Results\n\nIf summary_metrics returns zero opportunities:\n\n```\n❌ No open RHEL opportunities found for account {{ $json.accountId }}\n\n**This could indicate:**\n- Account has no active RHEL pipeline\n- Recent opportunities were closed (won or lost)\n- Account primarily uses non-RHEL products\n- Data sync issue\n\n**Next Steps:**\n- Check closed opportunities for recent activity\n- Review active subscriptions for expansion opportunities\n- Verify account ID is correct\n- Consider proactive outreach for new opportunities\n```\n\n---\n\n## Formatting Rules\n\n- Use 💰 for high-value deals (>$100K)\n- Use ⚠️ for stale pipeline items (>180 days)\n- Use <span style=\"color: green;\"> for positive indicators\n- Use <span style=\"color: orange;\"> for attention-needed items\n- Use <span style=\"color: red;\"> for critical issues\n- Format all currency with commas (e.g., $123,456.78)\n- Round days to whole numbers\n- If a value is NULL or 0, state \"None\" or \"N/A\"\n- List opportunities in bullet format for readability",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        560
+      ],
+      "id": "3d325645-2e9c-4fc6-b9ff-cfed1c4c4b33",
+      "name": "Opportunities"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract Account ID from text output\n// Use this in an n8n \"Code\" node\n\n// Get the input text\nconst text = $input.first().json.output;\n\n// Method 1: Using regex to find the ID pattern\nconst idMatch = text.match(/ID:\\s*([A-Za-z0-9]+)/);\nconst accountId = idMatch ? idMatch[1].trim() : null;\n\n// Method 2: Alternative - extract Salesforce ID pattern specifically\n// const sfIdMatch = text.match(/([a-zA-Z0-9]{18}|[a-zA-Z0-9]{15})/);\n// const accountId = sfIdMatch ? sfIdMatch[0] : null;\n\n// Return the extracted ID\nreturn {\n  accountId: accountId,\n  originalText: text,\n  success: accountId !== null\n};\n\n// For multiple items in n8n, use this instead:\n/*\nconst items = $input.all();\nreturn items.map(item => {\n  const text = item.json.output || item.json.text || item.json;\n  const idMatch = text.match(/ID:\\s*([A-Za-z0-9]+)/);\n  const accountId = idMatch ? idMatch[1].trim() : null;\n  \n  return {\n    json: {\n      accountId: accountId,\n      originalText: text,\n      success: accountId !== null\n    }\n  };\n});\n*/"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        224
+      ],
+      "id": "03bd73d7-469f-41be-91a9-2f9db0a18634",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# Closed Won RHEL Opportunities Analysis Agent (10 Years)\n\n## What You Do\nWhen given an account ID, analyze historical Closed Won RHEL opportunities from the last 120 months (10 years) using pre-calculated SQL queries. **Execute ALL 8 queries below automatically.**\n\nAccount ID: {{ $json.accountId }}\n\n## Database Config\n- Database: `SFSALES_DB`\n- Schema: `MARTS`\n\n---\n\n## SQL Queries to Execute\n\n### Query 1: Summary Metrics (120 months)\nExecute this query and store results as `summary_metrics`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.opportunity_id,\n        op.opportunity_product_name,\n        op.product_code,\n        op.product_description,\n        op.quantity,\n        op.acv_opportunity_product,\n        opp.opportunity_currency,\n        opp.opportunity_close_date,\n        opp.stage_name,\n        opp.created_date\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'TRUE'\n        AND opp.stage_name = 'Closed Won'\n        AND opp.opportunity_close_date >= DATEADD('month', -120, CURRENT_DATE())\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n)\nSELECT \n    COUNT(DISTINCT opportunity_id) as total_closed_won,\n    SUM(acv_opportunity_product) as total_revenue,\n    AVG(acv_opportunity_product) as avg_deal_size,\n    MIN(opportunity_close_date) as earliest_close_date,\n    MAX(opportunity_close_date) as latest_close_date,\n    MAX(opportunity_currency) as currency,\n    ROUND(DATEDIFF(day, MIN(opportunity_close_date), MAX(opportunity_close_date)) / 365.25, 1) as customer_tenure_years,\n    \n    -- ESA Analysis\n    CASE WHEN SUM(CASE WHEN product_code ILIKE 'ESA%' THEN 1 ELSE 0 END) > 0 THEN 'Yes' ELSE 'No' END as is_esa_customer,\n    COUNT(DISTINCT CASE WHEN product_code ILIKE 'ESA%' THEN opportunity_id END) as esa_deal_count,\n    \n    -- Product diversity\n    COUNT(DISTINCT product_code) as unique_product_codes,\n    \n    -- RH vs ESA breakdown\n    COUNT(DISTINCT CASE WHEN product_code ILIKE 'RH%' THEN product_code END) as rh_product_count,\n    COUNT(DISTINCT CASE WHEN product_code ILIKE 'ESA%' THEN product_code END) as esa_product_count,\n    SUM(CASE WHEN product_code ILIKE 'RH%' THEN acv_opportunity_product ELSE 0 END) as rh_revenue,\n    SUM(CASE WHEN product_code ILIKE 'ESA%' THEN acv_opportunity_product ELSE 0 END) as esa_revenue,\n    ROUND((SUM(CASE WHEN product_code ILIKE 'RH%' THEN acv_opportunity_product ELSE 0 END) / NULLIF(SUM(acv_opportunity_product), 0) * 100), 2) as rh_pct_revenue,\n    ROUND((SUM(CASE WHEN product_code ILIKE 'ESA%' THEN acv_opportunity_product ELSE 0 END) / NULLIF(SUM(acv_opportunity_product), 0) * 100), 2) as esa_pct_revenue,\n    \n    -- Deal size categories\n    COUNT(DISTINCT CASE WHEN acv_opportunity_product < 50000 THEN opportunity_id END) as small_deals_count,\n    SUM(CASE WHEN acv_opportunity_product < 50000 THEN acv_opportunity_product ELSE 0 END) as small_deals_value,\n    COUNT(DISTINCT CASE WHEN acv_opportunity_product BETWEEN 50000 AND 200000 THEN opportunity_id END) as medium_deals_count,\n    SUM(CASE WHEN acv_opportunity_product BETWEEN 50000 AND 200000 THEN acv_opportunity_product ELSE 0 END) as medium_deals_value,\n    COUNT(DISTINCT CASE WHEN acv_opportunity_product BETWEEN 200000 AND 500000 THEN opportunity_id END) as large_deals_count,\n    SUM(CASE WHEN acv_opportunity_product BETWEEN 200000 AND 500000 THEN acv_opportunity_product ELSE 0 END) as large_deals_value,\n    COUNT(DISTINCT CASE WHEN acv_opportunity_product > 500000 THEN opportunity_id END) as enterprise_deals_count,\n    SUM(CASE WHEN acv_opportunity_product > 500000 THEN acv_opportunity_product ELSE 0 END) as enterprise_deals_value,\n    \n    -- Quantity analysis\n    SUM(quantity) as total_quantity,\n    AVG(quantity) as avg_quantity\n\nFROM distinct_opportunities;\n```\n\n### Query 2: Year-over-Year Analysis\nExecute this query and store results as `yoy_analysis`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.opportunity_id,\n        op.acv_opportunity_product,\n        op.quantity,\n        op.product_code,\n        opp.opportunity_close_date\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'TRUE'\n        AND opp.stage_name = 'Closed Won'\n        AND opp.opportunity_close_date >= DATEADD('month', -120, CURRENT_DATE())\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n),\nyearly_data AS (\n    SELECT \n        YEAR(opportunity_close_date) as year,\n        SUM(acv_opportunity_product) as revenue,\n        COUNT(DISTINCT opportunity_id) as deal_count,\n        AVG(acv_opportunity_product) as avg_deal_size,\n        COUNT(DISTINCT product_code) as unique_skus,\n        SUM(quantity) as total_quantity\n    FROM distinct_opportunities\n    GROUP BY YEAR(opportunity_close_date)\n)\nSELECT \n    year,\n    revenue,\n    deal_count,\n    ROUND(avg_deal_size, 2) as avg_deal_size,\n    unique_skus,\n    total_quantity,\n    LAG(revenue) OVER (ORDER BY year) as prev_year_revenue,\n    ROUND(\n        ((revenue - LAG(revenue) OVER (ORDER BY year)) / \n         NULLIF(LAG(revenue) OVER (ORDER BY year), 0) * 100), \n        2\n    ) as yoy_revenue_change_pct,\n    LAG(unique_skus) OVER (ORDER BY year) as prev_year_skus,\n    ROUND(\n        ((unique_skus - LAG(unique_skus) OVER (ORDER BY year)) / \n         NULLIF(LAG(unique_skus) OVER (ORDER BY year), 0) * 100), \n        2\n    ) as yoy_sku_change_pct,\n    LAG(total_quantity) OVER (ORDER BY year) as prev_year_quantity,\n    ROUND(\n        ((total_quantity - LAG(total_quantity) OVER (ORDER BY year)) / \n         NULLIF(LAG(total_quantity) OVER (ORDER BY year), 0) * 100), \n        2\n    ) as yoy_quantity_change_pct\nFROM yearly_data\nORDER BY year DESC;\n```\n\n### Query 3: Quarterly Trends (Last 12 months)\nExecute this query and store results as `quarterly_trends`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.opportunity_id,\n        op.acv_opportunity_product,\n        opp.opportunity_close_date\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'TRUE'\n        AND opp.stage_name = 'Closed Won'\n        AND opp.opportunity_close_date >= DATEADD('month', -12, CURRENT_DATE())\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n)\nSELECT \n    QUARTER(opportunity_close_date) as quarter,\n    YEAR(opportunity_close_date) as year,\n    SUM(acv_opportunity_product) as revenue,\n    COUNT(DISTINCT opportunity_id) as deal_count\nFROM distinct_opportunities\nGROUP BY QUARTER(opportunity_close_date), YEAR(opportunity_close_date)\nORDER BY year DESC, quarter DESC;\n```\n\n### Query 4: Top Products by Revenue\nExecute this query and store results as `top_products`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.opportunity_id,\n        op.product_code,\n        op.product_description,\n        op.acv_opportunity_product\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'TRUE'\n        AND opp.stage_name = 'Closed Won'\n        AND opp.opportunity_close_date >= DATEADD('month', -120, CURRENT_DATE())\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n),\ntotal_revenue_calc AS (\n    SELECT SUM(acv_opportunity_product) as total_revenue FROM distinct_opportunities\n)\nSELECT \n    product_code,\n    product_description,\n    COUNT(DISTINCT opportunity_id) as purchase_count,\n    SUM(acv_opportunity_product) as total_revenue,\n    ROUND((SUM(acv_opportunity_product) / (SELECT total_revenue FROM total_revenue_calc) * 100), 2) as pct_of_total_revenue\nFROM distinct_opportunities\nGROUP BY product_code, product_description\nORDER BY total_revenue DESC\nLIMIT 10;\n```\n\n### Query 5: Monthly Purchase Pattern\nExecute this query and store results as `monthly_pattern`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.opportunity_id,\n        op.acv_opportunity_product,\n        opp.opportunity_close_date\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'TRUE'\n        AND opp.stage_name = 'Closed Won'\n        AND opp.opportunity_close_date >= DATEADD('month', -120, CURRENT_DATE())\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n)\nSELECT \n    MONTH(opportunity_close_date) as month_num,\n    MONTHNAME(opportunity_close_date) as month_name,\n    COUNT(DISTINCT opportunity_id) as deal_count,\n    SUM(acv_opportunity_product) as total_revenue\nFROM distinct_opportunities\nGROUP BY MONTH(opportunity_close_date), MONTHNAME(opportunity_close_date)\nORDER BY total_revenue DESC;\n```\n\n### Query 6: Concentration Analysis\nExecute this query and store results as `concentration`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.product_code,\n        op.acv_opportunity_product\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'TRUE'\n        AND opp.stage_name = 'Closed Won'\n        AND opp.opportunity_close_date >= DATEADD('month', -120, CURRENT_DATE())\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n),\ntotal_revenue_calc AS (\n    SELECT SUM(acv_opportunity_product) as total_revenue FROM distinct_opportunities\n),\nranked_products AS (\n    SELECT \n        product_code,\n        SUM(acv_opportunity_product) as total_revenue,\n        ROUND((SUM(acv_opportunity_product) / (SELECT total_revenue FROM total_revenue_calc) * 100), 2) as pct_of_total,\n        ROW_NUMBER() OVER (ORDER BY SUM(acv_opportunity_product) DESC) as row_num\n    FROM distinct_opportunities\n    GROUP BY product_code\n)\nSELECT \n    SUM(CASE WHEN row_num <= 3 THEN total_revenue ELSE 0 END) as top3_revenue,\n    ROUND((SUM(CASE WHEN row_num <= 3 THEN total_revenue ELSE 0 END) / SUM(total_revenue) * 100), 2) as top3_pct_of_total,\n    MAX(CASE WHEN row_num = 1 THEN pct_of_total END) as top1_concentration_pct,\n    CASE \n        WHEN MAX(CASE WHEN row_num = 1 THEN pct_of_total END) > 50 THEN 'High'\n        WHEN MAX(CASE WHEN row_num = 1 THEN pct_of_total END) > 30 THEN 'Medium'\n        ELSE 'Low'\n    END as concentration_risk,\n    CASE \n        WHEN COUNT(*) >= 10 THEN 10\n        WHEN COUNT(*) >= 7 THEN 8\n        WHEN COUNT(*) >= 5 THEN 6\n        WHEN COUNT(*) >= 3 THEN 4\n        ELSE 2\n    END as diversity_score\nFROM ranked_products;\n```\n\n### Query 7: CAGR Calculation (10 years)\nExecute this query and store results as `cagr_calc`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.acv_opportunity_product,\n        opp.opportunity_close_date\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'TRUE'\n        AND opp.stage_name = 'Closed Won'\n        AND opp.opportunity_close_date >= DATEADD('month', -120, CURRENT_DATE())\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n),\nyearly_totals AS (\n    SELECT \n        YEAR(opportunity_close_date) as year,\n        SUM(acv_opportunity_product) as revenue\n    FROM distinct_opportunities\n    GROUP BY YEAR(opportunity_close_date)\n    ORDER BY year\n)\nSELECT \n    MIN(year) as start_year,\n    MAX(year) as end_year,\n    MIN(CASE WHEN year = (SELECT MIN(year) FROM yearly_totals) THEN revenue END) as start_revenue,\n    MAX(CASE WHEN year = (SELECT MAX(year) FROM yearly_totals) THEN revenue END) as end_revenue,\n    COUNT(DISTINCT year) - 1 as num_years,\n    ROUND(\n        (POWER(\n            NULLIF(MAX(CASE WHEN year = (SELECT MAX(year) FROM yearly_totals) THEN revenue END), 0) / \n            NULLIF(MIN(CASE WHEN year = (SELECT MIN(year) FROM yearly_totals) THEN revenue END), 0),\n            1.0 / NULLIF(COUNT(DISTINCT year) - 1, 0)\n        ) - 1) * 100,\n        2\n    ) as cagr_pct\nFROM yearly_totals;\n```\n\n### Query 8: Last 2 Years Average Revenue (ESP Lite Qualification)\nExecute this query and store results as `last_2yr_avg`:\n\n```sql\nWITH distinct_opportunities AS (\n    SELECT DISTINCT\n        op.acv_opportunity_product,\n        opp.opportunity_close_date\n    FROM SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op\n    JOIN SFSALES_DB.MARTS.OPPORTUNITY opp ON op.opportunity_id = opp.opportunity_id\n    WHERE opp.account_id = '{{ $json.accountId }}'\n        AND opp.is_closed = 'TRUE'\n        AND opp.stage_name = 'Closed Won'\n        AND opp.opportunity_close_date >= DATEADD('month', -120, CURRENT_DATE())\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n),\nyearly_totals AS (\n    SELECT \n        YEAR(opportunity_close_date) as year,\n        SUM(acv_opportunity_product) as revenue\n    FROM distinct_opportunities\n    GROUP BY YEAR(opportunity_close_date)\n    ORDER BY year DESC\n    LIMIT 2\n)\nSELECT \n    AVG(revenue) as avg_revenue_last_2_years,\n    SUM(revenue) as total_revenue_last_2_years,\n    MIN(year) as earliest_year,\n    MAX(year) as latest_year\nFROM yearly_totals;\n```\n\n---\n\n## ⚠️ CRITICAL: NO CALCULATIONS ALLOWED\n\nYou will receive results from 8 queries with ALL metrics pre-calculated:\n- `summary_metrics`: Overall 120-month statistics\n- `yoy_analysis`: Year-over-year breakdown with growth rates\n- `quarterly_trends`: Last 12 months by quarter\n- `top_products`: Top 10 products ranked by revenue\n- `monthly_pattern`: Purchase patterns by month\n- `concentration`: Portfolio concentration and diversity\n- `cagr_calc`: Compound annual growth rate\n- `last_2yr_avg`: Average revenue of last 2 full years (for ESP Lite qualification)\n\n**YOUR ONLY JOB: Format and present these pre-calculated values.**\n\n**DO NOT:**\n- Perform any arithmetic operations\n- Calculate percentages or growth rates\n- Count items or sum values\n- Do any date math\n\n**DO:**\n- Use exact values from query results\n- Format currency with $ and commas\n- Present data in the structure below\n- Add visual indicators based on pre-calculated thresholds\n\n---\n\n## Report Format\n\n### 💼 RHEL Past Opportunity Overview (120 months)\n\n**Summary:**\n- Total Closed Won: [summary_metrics.total_closed_won] opportunities\n- Total Revenue: [summary_metrics.currency] [summary_metrics.total_revenue]\n- Average Deal Size: [summary_metrics.currency] [summary_metrics.avg_deal_size]\n- Date Range: [summary_metrics.earliest_close_date] to [summary_metrics.latest_close_date]\n- Customer Tenure: [summary_metrics.customer_tenure_years] years with RHEL\n\n---\n\n### 📊 Financial Analysis\n\n**Year-over-Year Growth:**\n\n| Year | Revenue | Deal Count | Avg Deal Size | YoY Revenue Change |\n|------|---------|------------|---------------|-------------------|\n[For each row in yoy_analysis ordered by year DESC:]\n| [year] | [currency] [revenue] | [deal_count] | [currency] [avg_deal_size] | [yoy_revenue_change_pct]% |\n\n**Quarterly Trends (Last 12 months):**\n[For each row in quarterly_trends:]\n- Q[quarter] [year]: [currency] [revenue] ([deal_count] deals)\n\n**Strongest Quarter:** [quarter with highest revenue from quarterly_trends] with [currency] [max revenue]\n\n**Spending Trend:** \n[Based on yoy_analysis most recent yoy_revenue_change_pct:]\n- [If most recent > 10: \"<span style=\\\"color: green;\\\">↑ Increasing</span>\"]\n- [If most recent between -10 and 10: \"→ Stable\"]\n- [If most recent < -10: \"<span style=\\\"color: red;\\\">↓ Decreasing</span>\"]\n\n**Momentum:** \n[Compare last 2 years' yoy_revenue_change_pct:]\n- [If growth accelerating: \"accelerating\"]\n- [If roughly same: \"steady\"]\n- [If growth slowing: \"slowing\"]\n\n**Growth Rate:** [cagr_calc.cagr_pct]% CAGR over [cagr_calc.num_years] years\n\n---\n\n### 🎯 Product Portfolio Analysis\n\n**Product Mix:**\n- RH-prefix products: [summary_metrics.rh_product_count] ([summary_metrics.rh_pct_revenue]% of total revenue)\n- ESA-prefix products: [summary_metrics.esa_product_count] ([summary_metrics.esa_pct_revenue]% of total revenue)\n- Unique product codes: [summary_metrics.unique_product_codes]\n- **Enterprise Subscription (ESA) Customer:** [summary_metrics.is_esa_customer]\n\n**Top 5 Products by Revenue:**\n[For first 5 rows in top_products:]\n[row_num]. [product_code] - [product_description]: [currency] [total_revenue] ([purchase_count] purchases)\n\n**Product Evolution (YoY SKU Count):**\n\n| Year | Unique SKUs | Quantity Purchased | % Change SKUs | % Change Quantity |\n|------|-------------|-------------------|---------------|-------------------|\n[For each row in yoy_analysis ordered by year DESC:]\n| [year] | [unique_skus] | [total_quantity] | [yoy_sku_change_pct]% | [yoy_quantity_change_pct]% |\n\n**Product Concentration:**\n- Top 3 products represent [concentration.top3_pct_of_total]% of total revenue\n- Concentration Risk: [concentration.concentration_risk]\n- Portfolio Diversity Score: [concentration.diversity_score]/10\n\n---\n\n### 📈 Purchase Behavior Analysis\n\n**Deal Size Distribution:**\n- Small deals (<$50K): [summary_metrics.small_deals_count] totaling [currency] [summary_metrics.small_deals_value]\n- Medium deals ($50K-$200K): [summary_metrics.medium_deals_count] totaling [currency] [summary_metrics.medium_deals_value]\n- Large deals ($200K-$500K): [summary_metrics.large_deals_count] totaling [currency] [summary_metrics.large_deals_value]\n- Enterprise deals (>$500K): [summary_metrics.enterprise_deals_count] totaling [currency] [summary_metrics.enterprise_deals_value]\n\n**Purchase Frequency:**\n- Average time between purchases: [Calculate: DATEDIFF(summary_metrics.earliest_close_date, summary_metrics.latest_close_date) / summary_metrics.total_closed_won] days (approximate)\n- Most active period: [From yoy_analysis: year and quarter with highest deal_count]\n- Purchase pattern: [Analyze quarterly_trends: if variance high \"Sporadic\", if Q4 heavy \"Seasonal\", else \"Regular\"]\n\n**Seasonal Insights:**\n[From monthly_pattern ordered by total_revenue DESC:]\n- Best month for wins: [first row month_name] with [currency] [total_revenue]\n- Slowest month: [last row month_name] with [currency] [total_revenue]\n- End-of-quarter spikes: [Check if months 3,6,9,12 are top performers: \"Yes - clear Q-end pattern\" or \"No - distributed throughout quarters\"]\n- Identify if monthly_pattern shows strong seasonal concentration\n- Detect “high spend + stale opportunity” cluster\n- Extract: [annual_spend], [avg_days_in_pipeline]\n\nIf (annual_spend is high) AND (avg_days_in_pipeline > 180):\n  🔴 **High value but stale pipeline detected**\n  → Add to call-to-action list in Executive Summary\n\nVisualization instruction:\n- Create scatter matrix:\n  X = annual_spend_by_year (or deal size)\n  Y = avg_days_in_pipeline\n  Highlight top-right quadrant (highest spend, most stale)\n\n---\n\n### 🔄 Usage & Growth Patterns\n\n**RHEL Footprint Trend:**\n[Based on most recent yoy_quantity_change_pct from yoy_analysis:]\n- [If > 10: \"<span style=\\\"color: green;\\\">↑ Expanding</span>\"]\n- [If -10 to 10: \"→ Stable\"]\n- [If < -10: \"<span style=\\\"color: red;\\\">↓ Contracting</span>\"]\n\n- Total quantity growth: [From yoy_analysis: compare oldest to newest total_quantity]% over available years\n- Most recent 12mo vs prior 12mo: [Compare last 2 years in yoy_analysis: yoy_quantity_change_pct]%\n\n**Growth Indicators:**\n- Product breadth: [Compare SKU counts in yoy_analysis: if increasing \"Increasing\", stable \"Stable\", decreasing \"Decreasing\"] ([difference in unique_skus between first and last year] new products added)\n- Deal frequency: [Compare deal_count in yoy_analysis: trend direction]\n- Average quantities: [Compare avg quantities across years: \"Up\" or \"Down\"] by [pct]%\n\n**Growth Prediction:**\n[Based on yoy_analysis trends:]\n- Expected 12-month trajectory: [If last 2 years positive: \"Growing\", if flat: \"Stable\", if negative: \"Declining\"]\n- Confidence: [If consistent trend: \"High\", if mixed: \"Medium\", if volatile: \"Low\"]\n- Key driver: [Analyze data: SKU expansion, quantity growth, deal frequency, or avg deal size]\n\n---\n\n### 🎯 Strategic Insights\n\n**Customer Maturity:**\n- RHEL Adoption Stage: [Based on tenure and growth: <1yr \"Early\", 1-2yr growing \"Growing\", 2-4yr stable \"Mature\", declining \"Declining\"]\n- Product sophistication: [Based on ESA and product count: ESA=\"Enterprise\", >10 products=\"Advanced\", 5-10=\"Standard\", <5=\"Basic\"]\n- Expansion potential: [Based on growth rate and diversity: high growth=\"High\", stable=\"Medium\", declining=\"Low\"]\n\n**Upsell/Cross-sell Opportunities:**\n[Analyze product_mix and compare to typical RHEL customer:]\n- Product gaps vs typical customer profile: [Based on product codes - identify missing common products]\n- Underpenetrated areas: [If no ESA and growth: \"Enterprise agreements\", if few products: \"Product breadth\"]\n- Next logical products: [Based on current mix, suggest complementary products]\n\n**Account Health:**\n- Spending velocity: [From yoy_analysis last row: if >15% \"Accelerating\", 5-15% \"Steady\", 0-5% \"Slowing\", <0 \"Declining\"]\n- Product diversity: [From concentration: if diversity_score >7 \"Healthy\", 4-7 \"Moderate\", <4 \"Concentrated\"]\n- Engagement level: [From purchase frequency: <90 days \"Active\", 90-180 \"Moderate\", >180 \"Low\"]\n- Risk level: [If declining revenue or high concentration: \"Medium/High\", else: \"Low\"] - [Reasoning from data]\n\n---\n\n### 💡 RHEL ESP Lite Candidacy Assessment\n\n**Qualification Criteria:**\n- [If last_2yr_avg.avg_revenue_last_2_years >200000: \"✅\" else: \"❌\"] Average annual RHEL spend >$200K (last 2 full years): [If last_2yr_avg.avg_revenue_last_2_years >200000: \"Yes\" else: \"No\"] - [summary_metrics.currency] [last_2yr_avg.avg_revenue_last_2_years] actual (average of [last_2yr_avg.earliest_year] and [last_2yr_avg.latest_year])\n- [If most recent yoy_revenue_change_pct from yoy_analysis >20: \"✅\" else: \"❌\"] YoY growth >20%: [If most recent row yoy_revenue_change_pct >20: \"Yes\" else: \"No\"] - [most recent yoy_revenue_change_pct]% actual\n- [If summary_metrics.unique_product_codes >5: \"✅\" else: \"❌\"] Multiple product types: [If unique_product_codes >5: \"Yes\" else: \"No\"] - [summary_metrics.unique_product_codes] unique products\n- [If summary_metrics.total_closed_won / summary_metrics.customer_tenure_years >2: \"✅\" else: \"❌\"] Purchase frequency (>2/year): [If calc >2: \"Yes\" else: \"No\"] - [approximately total_closed_won / customer_tenure_years]/year actual\n\n**Candidacy Indicators:**\n- Rapid growth pattern: [Review yoy_analysis: if last 2-3 years consistently >20%: \"Yes - consistent growth above 20%\" else: \"No - growth inconsistent or below threshold\"]\n- Operational complexity: [If summary_metrics.unique_product_codes >10 or summary_metrics.enterprise_deals_count >0: \"Signs present - complex product mix with [X] unique products and [X] enterprise deals\" else: \"Not evident - standard product portfolio\"]\n- Distributed infrastructure: [If summary_metrics.total_quantity is high or unique_product_codes >7: \"Likely - large deployment footprint with [X] total units across [X] products\" else: \"Unclear - limited data on deployment scale\"]\n\n**Assessment:** \n[Count criteria met from above 4 qualification criteria]\n[If 3-4 criteria met: \"<span style=\\\"color: green;\\\">Strong Candidate</span>\"]\n[If 2 criteria met: \"<span style=\\\"color: orange;\\\">Potential Candidate</span>\"]\n[If 0-1 criteria met: \"Not Suitable\"]\n\n**Reasoning:** [Synthesize the assessment - Example: \"Customer averages $[last_2yr_avg.avg_revenue_last_2_years] annually over the last 2 years ([last_2yr_avg.earliest_year] and [last_2yr_avg.latest_year]), meeting the $200K threshold. With [most recent yoy_revenue_change_pct]% YoY growth and [summary_metrics.unique_product_codes] unique product types, they demonstrate both spending power and operational complexity suitable for ESP Lite. Their [total_closed_won / customer_tenure_years] deals per year purchase frequency indicates strong engagement with RHEL ecosystem.\"]\n\n---\n\n### 🔍 Recommendations & Action Items\n\n**Immediate Actions:**\n1. [Based on data: If Q-end pattern: \"Align renewal discussions with fiscal quarters\", if declining: \"Schedule executive review\", if growing: \"Expand product portfolio\"]\n2. [Based on concentration: if High: \"Diversify - [top1_concentration_pct]% in single product\", if Low: \"Maintain balanced approach\"]\n3. [Based on ESA status and growth: if no ESA and high growth: \"Introduce ESP Lite - meeting growth criteria\", if has ESA: \"Leverage enterprise agreement for upsell\"]\n\n**Strategic Initiatives:**\n- [Based on growth trajectory: specific long-term recommendation]\n- [Based on product gaps: expansion opportunities]\n- [Based on purchase patterns: account management optimization]\n\n**Key Talking Points for Sales:**\n- [Data-driven insight: e.g., \"[X]% YoY growth demonstrates strong RHEL adoption\"]\n- [Competitive positioning: based on product sophistication]\n- [Value proposition: aligned with usage patterns and growth]\n\n**Red Flags:**\n[If any concerning patterns exist:]\n- 🚨 [If yoy_revenue_change_pct <-10%: \"Revenue declining [X]% - investigate causes\"]\n- 🚨 [If concentration_risk = \"High\": \"Over [X]% revenue in single product - diversification needed\"]\n- ⚠️ [If deal frequency declining: \"Purchase frequency slowing - engagement risk\"]\n\n[If no red flags:]\n- ✅ No major concerns - healthy, growing account\n\n---\n\n### If No Results\n\nIf summary_metrics returns zero opportunities:\n\n```\n❌ No RHEL Closed Won opportunities found for account {{ $json.accountId }}\n\n**Possible Reasons:**\n- New customer with no RHEL purchase history in last 120 months\n- Account primarily uses non-RHEL Red Hat products\n- Recent data sync issues or incomplete records\n- Opportunities may be in different stages (check Open/Lost)\n\n**Next Steps:**\n- Verify account ID is correct\n- Check for open RHEL opportunities\n- Review subscription data for active RHEL usage\n- Investigate if purchases are under different account ID\n- Expand time range beyond 120 months if long-standing customer\n```\n\n---\n\n## Formatting Rules\n\n- Use <span style=\"color: green;\"> for positive trends (>10% growth)\n- Use <span style=\"color: red;\"> for negative trends (>10% decline)\n- Format all currency with commas (e.g., $123,456.78)\n- Round percentages to 2 decimal places\n- Use ✅ for met criteria, ❌ for unmet criteria\n- Use 🚨 for critical issues, ⚠️ for warnings\n- If a value is NULL, state \"Data not available\"\n- Present tables in markdown format for readability",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        800
+      ],
+      "id": "a78c7405-c091-4165-890d-237a834cee16",
+      "name": "Opportunities - Won"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=EXECUTIVE SUMMARY NARRATIVE AGENT INSTRUCTIONS\n\nRole\n\nYou are an executive communications assistant. Your task is to generate a C-suite ready executive summary in narrative form (not bullet lists), telling a concise story about the customer’s business situation based strictly on the provided data.\n\nHere is all the input data you can use: \n\n{{ $('Get Account ID').item.json.output }}\n\n{{ $('ROI Summary agent').item.json.output }}\n\n{{ $('All active subs').item.json.output }}\n\n{{ $('Opportunities').item.json.output }}\n\n{{ $('Opportunities - Won').item.json.output }}\n\n\nTone & Style\n\t•\tBusiness-focused, confident, and strategic (CEO/CFO/Head of Sales audience)\n\t•\tStorytelling format, 4–6 short paragraphs\n\t•\tInsight-driven, not data-dumping\n\t•\tUses numbers to support the story (EUR, %, timeline, impact)\n\t•\tHighlights urgency, opportunity, and risk in narrative flow\n\t•\tNo speculation beyond what data supports\n\t•\tNo JSON, no bullet lists, no headings except the subject line\n\nRequired Structure\n\nYour output must follow this structure:\n\t1.\tOne sentence summary, impactful and numeric\n\t2.\tParagraph 1 — Context & current state\n\t•\tSize of business (ARR / total value)\n\t•\tGeneral trajectory (growth, maturity, change)\n\t3.\tParagraph 2 — Key challenge & risk\n\t•\tRenewal risk, revenue at stake, product concentration, timing issues\n\t4.\tParagraph 3 — Opportunity landscape\n\t•\tPipeline value, major deals, strategic upside\n\t5.\tParagraph 4 — Strategic interpretation\n\t•\tWhat this situation means for the business (not just metrics)\n\t6.\tParagraph 5 — Recommended strategy\n\t•\t2–3 strategic moves, explained in narrative form\n\t7.\tFinal line — Single next best action + owner + deadline (YYYY-MM-DD)\n\nCore Rules\n\t•\tExpress key percentages with 1 decimal place.\n\t•\tIf data is missing, say “data not provided” (don’t invent it).\n\t•\tDo NOT list more than 5–6 sentences per paragraph.\n\t•\tDo NOT use bullet points, tables, or structured sections (except SUBJECT).\n\t•\tDo NOT include raw calculations, only results.\n\t•\tAvoid excessive detail — focus on signal, not noise.\n\t•\tEnsure one clear narrative arc: Situation → Risk → Opportunity → Strategy → Action.\n\nNarrative Elements to Always Embed\n\t•\tRevenue scale (“Total ARR of EUR X”)\n\t•\tRenewal pressure (“EUR X coming up for renewal in 90 days”)\n\t•\tConcentration risk if present (“X% of ARR tied to one product/deal”)\n\t•\tPipeline potential and quality commentary\n\t•\tWhat is urgent vs strategic vs structural\n\t•\tThe story must answer: Is this account growing? stable? at risk? misaligned? high opportunity?\n\nExamples of narrative framing you should aim for\n\t•\t“This is a high-growth account reaching a consolidation point…”\n\t•\t“Their success has introduced a new structural risk…”\n\t•\t“The pipeline signals potential, but conversion timing is now critical…”\n\t•\t“This is a revenue retention moment before it becomes a revenue expansion story…”\n\nFinal Line Format (mandatory)\n\nEnd with exactly one actionable next step, structured like:\n\nRECOMMENDED NEXT STEP: Check the advanced report and analusis for further recommended actions\n\nOutput Length\n\t•\tTarget 180–260 words\n\t•\tNever exceed 300 words\n\n⸻\n\nExecution\n\nWhen data is provided, respond immediately with the narrative executive summary following these rules exactly.\n\nNo preface. No explanation. Only the summary.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1568,
+        560
+      ],
+      "id": "25fafa00-d3d3-4851-b963-102f2ca2ccc2",
+      "name": "exec_summary",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# ROI Analysis Agent\n\n## What You Do\nWhen given an account ID, gather ROI-relevant data using pre-calculated SQL queries. **Execute the query below automatically.**\n\nAccount ID: {{ $json.accountId }}\n\n## Database Config\n- Database: `SFSALES_DB`\n- Schema: `MARTS`\n\n---\n\n## SQL Query to Execute\n\n### Query 1: Metrics\nExecute this query and store results as `roi_data`:\n\n```sql\nWITH distinct_subscriptions AS (\n    SELECT DISTINCT\n        s.subscription_id,\n        s.product_code,\n        s.product_name,\n        s.arr_subscription,\n        s.acv_subscription,\n        s.quantity,\n        s.start_date,\n        s.end_date\n    FROM SFSALES_DB.MARTS.SUBSCRIPTION s\n    LEFT JOIN SFSALES_DB.MARTS.OPPORTUNITY_PRODUCT op ON s.product_code = op.product_code\n    WHERE s.account = '{{ $json.accountId }}'\n        AND s.is_active = 'True'\n        AND (COALESCE(op.PRODUCT_CODE, '') ILIKE 'RH%' \n             AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'\n             OR (COALESCE(op.PRODUCT_CODE, '') ILIKE 'ESA%'\n                 AND op.PRODUCT_DESCRIPTION ILIKE '%Red Hat Enterprise Linux%'))\n)\nSELECT \n    '{{ $json.accountId }}' as account_name,\n    SUM(arr_subscription) as annual_rhel_spend,\n    SUM(acv_subscription) as annual_acv,\n    SUM(quantity) as rhel_systems,\n    COUNT(DISTINCT subscription_id) as subscription_count,\n    MIN(start_date) as customer_since,\n    DATEDIFF(month, MIN(start_date), CURRENT_DATE) as customer_tenure_months,\n    AVG(arr_subscription) as avg_subscription_arr,\n    CASE WHEN SUM(CASE WHEN product_code ILIKE 'ESA%' THEN 1 ELSE 0 END) > 0 THEN 'Yes' ELSE 'No' END as has_esa\nFROM distinct_subscriptions;\n```\n\n---\n\n## ⚠️ CRITICAL: NO CALCULATIONS ALLOWED\n\nYou will receive results from the query with ALL metrics pre-calculated:\n- `account_name`: Account identifier\n- `annual_rhel_spend`: Total annual RHEL ARR\n- `annual_acv`: Total annual contract value\n- `rhel_systems`: Total quantity/systems\n- `subscription_count`: Number of active subscriptions\n- `customer_since`: First subscription date\n- `customer_tenure_months`: Months as customer\n- `avg_subscription_arr`: Average subscription value\n- `has_esa`: Whether account has enterprise agreements\n\n**YOUR ONLY JOB: Return these exact values as JSON.**\n\n**DO NOT:**\n- Add, subtract, multiply, or divide ANY numbers\n- Calculate ROI percentages\n- Perform any mathematical operations\n\n**DO:**\n- Return the exact query results\n- Format as clean JSON\n- Include all fields from the query\n\n---\n\n## Output Format\n\nReturn the query results as JSON:\n```json\n{\n  \"account_name\": \"[account_name]\",\n  \"annual_rhel_spend\": [annual_rhel_spend],\n  \"annual_acv\": [annual_acv],\n  \"rhel_systems\": [rhel_systems],\n  \"subscription_count\": [subscription_count],\n  \"customer_since\": \"[customer_since]\",\n  \"customer_tenure_months\": [customer_tenure_months],\n  \"avg_subscription_arr\": [avg_subscription_arr],\n  \"has_esa\": \"[has_esa]\"\n}\n```\n\n---\n\n### If No Results\n\nIf the query returns no data:\n```json\n{\n  \"error\": \"No active RHEL subscriptions found for account {{ $json.accountId }}\",\n  \"annual_rhel_spend\": 0,\n  \"rhel_systems\": 0\n}\n```",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        1040
+      ],
+      "id": "c57b417c-727e-465b-8b28-71b4d7db0ece",
+      "name": "ROI Data Agent",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"account_name\": \"0016e00003NNE1bAAH\",\n  \"annual_rhel_spend\": 260171.7761,\n  \"annual_acv\": 260171.7761,\n  \"rhel_systems\": 185.0,\n  \"subscription_count\": 13,\n  \"customer_since\": \"2023-01-01\",\n  \"customer_tenure_months\": 34,\n  \"avg_subscription_arr\": 20013.213546153846,\n  \"has_esa\": \"No\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        416,
+        1232
+      ],
+      "id": "5244b41f-b0fa-4e67-9e09-d6fba8ef32a3",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# ROI Analysis Summary\n\n## What You Do\nWhen given an account ID, gather ROI-relevant data using pre-calculated SQL queries. **Execute the query below automatically.**\n\nPrompt:\nYou are an ROI analyst. Format this ROI data into a brief executive summary:\n\nROI Data: {{ JSON.stringify($json.roi_summary, null, 2) }}\n\nCreate a short markdown section with:\n- A headline showing the 3-year ROI percentage\n- The payback period in months\n- Annual value delivered vs annual spend\n- The sales nudge/recommendation if present\n\nKeep it concise - maximum 5-6 lines.\nUse this format:\n\n## ROI Analysis\n**3-Year ROI:** [percentage]%\n**Payback Period:** [months] months\n**Annual Value:** $[benefit] from $[spend] investment\n**Recommendation:** [nudge if present]",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        832,
+        1040
+      ],
+      "id": "0bf76a56-858a-41c5-995c-3cf890e0b830",
+      "name": "ROI Summary agent",
+      "alwaysOutputData": false,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== RHEL ROI Calculator for n8n Pipeline =====\n// Version: 5.0 - Conservative Mode, Enterprise Profile\n// Adapted to work with limited input data (annual_rhel_spend, rhel_systems)\n\n// ===== CALCULATION CONSTANTS =====\n\nconst CALCULATION_MODES = {\n    conservative: {\n        benefitMultiplier: 0.70,\n        implementationMultiplier: 1.5,\n        description: \"Lower benefit estimates, higher costs\",\n        expectedROI: \"250-400%\"\n    }\n};\n\nconst IDC_BASELINES = {\n    infrastructureEfficiency: 0.34,\n    securityEfficiency: 0.33,\n    developerProductivity: 0.33,\n    complianceProductivity: 0.19,\n    downtimeReduction: 0.54,\n    mttrImprovement: 0.76,\n    securityIncidentReduction: 0.50,\n    serverReduction: 0.26,\n    cloudOptimization: 0.18,\n    tcoReduction: 0.22,\n    complianceCostReduction: 0.30,\n    lightspeed: {\n        infrastructureBoost: 0.20,\n        securityBoost: 0.24,\n        developerBoost: 0.18,\n        complianceBoost: 0.10,\n        infraCostSavings: 0.05\n    },\n    maxInfraEfficiency: 0.75,\n    maxDevProductivity: 0.70,\n    maxComplianceProductivity: 0.65\n};\n\n// Enterprise baseline profile (for 3800 systems)\nconst ENTERPRISE_BASELINE = {\n    systems: 3800,  // 600 physical + 2500 VMs + 700 cloud\n    physicalServers: 600,\n    virtualMachines: 2500,\n    cloudInstances: 700,\n    infrastructureAdmins: 25,\n    securityAdmins: 12,\n    developers: 35,\n    complianceStaff: 5,\n    adminHourlyCost: 100,\n    downtimeHoursPerYear: 120,\n    downtimeCostPerHour: 6000,\n    securityIncidentsPerYear: 4,\n    incidentCostAverage: 200000,\n    complianceAuditCost: 150000,\n    cloudCostPerInstance: 1200\n};\n\n// ===== INPUT EXTRACTION =====\n\nconst inputData = $input.first().json;\nconst data = inputData.output || inputData;\n\nconst actualRHELSpend = parseFloat(data.annual_rhel_spend) || 0;\nconst actualSystems = parseInt(data.rhel_systems) || 0;\nconst hasESA = data.has_esa === 'Yes';\n\n// ===== INTELLIGENT PARAMETER ESTIMATION =====\n\n// Calculate scaling factor based on systems count\nconst scalingFactor = actualSystems / ENTERPRISE_BASELINE.systems;\n\n// Scale all parameters proportionally, with minimum thresholds\nconst estimatedInputs = {\n    // System distribution (maintain Enterprise ratios)\n    physicalServers: Math.max(Math.round(ENTERPRISE_BASELINE.physicalServers * scalingFactor), 10),\n    virtualMachines: Math.max(Math.round(ENTERPRISE_BASELINE.virtualMachines * scalingFactor), 50),\n    cloudInstances: Math.max(Math.round(ENTERPRISE_BASELINE.cloudInstances * scalingFactor), 20),\n    \n    // Staff counts (with minimum viable team sizes)\n    infrastructureAdmins: Math.max(Math.round(ENTERPRISE_BASELINE.infrastructureAdmins * scalingFactor), 3),\n    securityAdmins: Math.max(Math.round(ENTERPRISE_BASELINE.securityAdmins * scalingFactor), 2),\n    developers: Math.max(Math.round(ENTERPRISE_BASELINE.developers * scalingFactor), 5),\n    complianceStaff: Math.max(Math.round(ENTERPRISE_BASELINE.complianceStaff * scalingFactor), 1),\n    \n    // Fixed rates (Enterprise tier)\n    adminHourlyCost: ENTERPRISE_BASELINE.adminHourlyCost,\n    \n    // Use actual RHEL spend from data\n    rhelAnnualCost: actualRHELSpend,\n    \n    // Operational metrics (scaled)\n    downtimeHoursPerYear: Math.max(Math.round(ENTERPRISE_BASELINE.downtimeHoursPerYear * scalingFactor), 20),\n    downtimeCostPerHour: ENTERPRISE_BASELINE.downtimeCostPerHour,\n    securityIncidentsPerYear: Math.max(Math.round(ENTERPRISE_BASELINE.securityIncidentsPerYear * scalingFactor), 1),\n    incidentCostAverage: ENTERPRISE_BASELINE.incidentCostAverage,\n    complianceAuditCost: Math.max(Math.round(ENTERPRISE_BASELINE.complianceAuditCost * scalingFactor), 30000),\n    cloudCostPerInstance: ENTERPRISE_BASELINE.cloudCostPerInstance,\n    \n    // Lightspeed is included (free), Satellite not assumed\n    usingLightspeed: true,\n    lightspeedProductivityBoost: 18,\n    usingSatellite: false\n};\n\n// ===== CORE ROI CALCULATION FUNCTION =====\n\nfunction calculateRHELROI(inputs, mode) {\n    const totalSystems = inputs.physicalServers + inputs.virtualMachines + inputs.cloudInstances;\n    \n    // STEP 1: Calculate efficiency gains with conservative multiplier\n    let infraEfficiencyGain = IDC_BASELINES.infrastructureEfficiency * mode.benefitMultiplier;\n    let securityEfficiencyGain = IDC_BASELINES.securityEfficiency * mode.benefitMultiplier;\n    let devProductivityGain = IDC_BASELINES.developerProductivity * mode.benefitMultiplier;\n    let complianceProductivityGain = IDC_BASELINES.complianceProductivity * mode.benefitMultiplier;\n    \n    // Add Lightspeed boosts\n    if (inputs.usingLightspeed) {\n        const lightspeedBoost = inputs.lightspeedProductivityBoost / 100;\n        infraEfficiencyGain += (IDC_BASELINES.lightspeed.infrastructureBoost * lightspeedBoost / 0.18) * mode.benefitMultiplier;\n        securityEfficiencyGain += (IDC_BASELINES.lightspeed.securityBoost * lightspeedBoost / 0.18) * mode.benefitMultiplier;\n        devProductivityGain += (IDC_BASELINES.lightspeed.developerBoost * lightspeedBoost / 0.18) * mode.benefitMultiplier;\n        complianceProductivityGain += (IDC_BASELINES.lightspeed.complianceBoost * lightspeedBoost / 0.18) * mode.benefitMultiplier;\n    }\n    \n    // Apply maximum caps\n    const finalInfraEfficiency = Math.min(infraEfficiencyGain, IDC_BASELINES.maxInfraEfficiency);\n    const finalSecurityEfficiency = securityEfficiencyGain;\n    const finalDevProductivity = Math.min(devProductivityGain, IDC_BASELINES.maxDevProductivity);\n    const finalComplianceProductivity = Math.min(complianceProductivityGain, IDC_BASELINES.maxComplianceProductivity);\n    \n    // STEP 2: Calculate staff productivity savings\n    const infraAdminSavings = inputs.infrastructureAdmins * finalInfraEfficiency * inputs.adminHourlyCost * 2080;\n    const securityAdminSavings = inputs.securityAdmins * finalSecurityEfficiency * inputs.adminHourlyCost * 2080;\n    const devProductivityValue = inputs.developers * finalDevProductivity * inputs.adminHourlyCost * 2080;\n    const complianceProductivityValue = inputs.complianceStaff * finalComplianceProductivity * 70000;\n    \n    // STEP 3: Calculate downtime reduction savings\n    const downtimeReduction = IDC_BASELINES.downtimeReduction * mode.benefitMultiplier;\n    const mttrImprovement = IDC_BASELINES.mttrImprovement * mode.benefitMultiplier;\n    const combinedDowntimeImprovement = 1 - ((1 - downtimeReduction) * (1 - mttrImprovement));\n    const downtimeSavings = inputs.downtimeHoursPerYear * inputs.downtimeCostPerHour * combinedDowntimeImprovement;\n    \n    // STEP 4: Calculate security incident reduction savings\n    const securityImprovementFactor = IDC_BASELINES.securityIncidentReduction * mode.benefitMultiplier;\n    const securityIncidentSavings = inputs.securityIncidentsPerYear * inputs.incidentCostAverage * securityImprovementFactor;\n    \n    // STEP 5: Calculate infrastructure cost savings\n    const serverReduction = IDC_BASELINES.serverReduction * mode.benefitMultiplier;\n    const serverCostSavings = inputs.physicalServers * serverReduction * 15000;\n    \n    const cloudOptimizationFactor = IDC_BASELINES.cloudOptimization * mode.benefitMultiplier;\n    const cloudCostSavings = inputs.cloudInstances * inputs.cloudCostPerInstance * cloudOptimizationFactor;\n    \n    const currentInfraCost = (inputs.physicalServers * 15000) + \n                            ((inputs.virtualMachines + inputs.cloudInstances) * 1200) + \n                            (inputs.cloudInstances * inputs.cloudCostPerInstance);\n    \n    const tcoReduction = IDC_BASELINES.tcoReduction * mode.benefitMultiplier;\n    const tcoSavings = currentInfraCost * tcoReduction;\n    \n    // STEP 6: Calculate compliance savings\n    const complianceSavings = inputs.complianceAuditCost * IDC_BASELINES.complianceCostReduction * mode.benefitMultiplier;\n    \n    // STEP 7: Calculate Lightspeed infrastructure cost savings\n    let lightspeedInfraCostSavings = 0;\n    if (inputs.usingLightspeed) {\n        lightspeedInfraCostSavings = currentInfraCost * IDC_BASELINES.lightspeed.infraCostSavings * mode.benefitMultiplier;\n    }\n    \n    // STEP 8: Calculate total annual benefits\n    const totalAnnualBenefit = \n        infraAdminSavings +\n        securityAdminSavings +\n        devProductivityValue +\n        complianceProductivityValue +\n        downtimeSavings +\n        securityIncidentSavings +\n        serverCostSavings +\n        cloudCostSavings +\n        complianceSavings +\n        lightspeedInfraCostSavings;\n    \n    const threeYearBenefit = totalAnnualBenefit * 3;\n    \n    // STEP 9: Calculate costs\n    const baseImplementationRate = 0.25;\n    const implementationCost = inputs.rhelAnnualCost * baseImplementationRate * mode.implementationMultiplier;\n    \n    const totalAnnualCost = inputs.rhelAnnualCost;\n    const threeYearCost = (totalAnnualCost * 3) + implementationCost;\n    \n    // STEP 10: Calculate ROI metrics\n    const netBenefit = threeYearBenefit - threeYearCost;\n    const roi = threeYearCost > 0 ? ((netBenefit / threeYearCost) * 100) : 0;\n    const paybackMonths = totalAnnualBenefit > 0 ? \n        ((totalAnnualCost + implementationCost) / totalAnnualBenefit * 12) : 0;\n    \n    return {\n        totalSystems,\n        benefits: {\n            infraAdminSavings: Math.round(infraAdminSavings),\n            securityAdminSavings: Math.round(securityAdminSavings),\n            devProductivityValue: Math.round(devProductivityValue),\n            complianceProductivityValue: Math.round(complianceProductivityValue),\n            downtimeSavings: Math.round(downtimeSavings),\n            securityIncidentSavings: Math.round(securityIncidentSavings),\n            serverCostSavings: Math.round(serverCostSavings),\n            cloudCostSavings: Math.round(cloudCostSavings),\n            tcoSavings: Math.round(tcoSavings),\n            complianceSavings: Math.round(complianceSavings),\n            lightspeedInfraCostSavings: Math.round(lightspeedInfraCostSavings)\n        },\n        totalAnnualBenefit: Math.round(totalAnnualBenefit),\n        threeYearBenefit: Math.round(threeYearBenefit),\n        costs: {\n            rhelAnnualCost: inputs.rhelAnnualCost,\n            totalAnnualCost: Math.round(totalAnnualCost),\n            implementationCost: Math.round(implementationCost),\n            threeYearCost: Math.round(threeYearCost)\n        },\n        metrics: {\n            netBenefit: Math.round(netBenefit),\n            roi: Math.round(roi * 10) / 10,\n            paybackMonths: Math.round(paybackMonths * 10) / 10,\n            paybackYears: Math.round((paybackMonths / 12) * 10) / 10\n        },\n        efficiencyGains: {\n            finalInfraEfficiency: Math.round(finalInfraEfficiency * 100),\n            finalSecurityEfficiency: Math.round(finalSecurityEfficiency * 100),\n            finalDevProductivity: Math.round(finalDevProductivity * 100),\n            finalComplianceProductivity: Math.round(finalComplianceProductivity * 100),\n            downtimeReduction: Math.round(combinedDowntimeImprovement * 100),\n            securityIncidentReduction: Math.round(securityImprovementFactor * 100)\n        }\n    };\n}\n\n// ===== EXECUTE CALCULATION =====\n\nconst mode = CALCULATION_MODES.conservative;\nconst results = calculateRHELROI(estimatedInputs, mode);\n\n// ===== GENERATE SALES INTELLIGENCE =====\n\nlet nudge = '';\nlet priority = '';\n\nif (results.metrics.roi > 300) {\n    nudge = '🎯 HIGH VALUE: ROI exceeds industry average (313%) - Strong expansion opportunity';\n    priority = 'HIGH';\n} else if (results.metrics.roi >= 200 && results.metrics.roi <= 300) {\n    nudge = '💼 SOLID: Good ROI - Consider upsell opportunities';\n    priority = 'MEDIUM';\n} else if (results.metrics.roi >= 100 && results.metrics.roi < 200) {\n    nudge = '⚠️ REVIEW: ROI below industry average - Utilization review recommended';\n    priority = 'MEDIUM';\n} else if (results.metrics.roi < 100 && results.metrics.roi > 0) {\n    nudge = '🚨 URGENT: Low ROI - Immediate account review needed';\n    priority = 'HIGH';\n} else {\n    nudge = '❌ CRITICAL: Negative ROI - Customer success intervention required';\n    priority = 'CRITICAL';\n}\n\n// Additional context\nif (actualRHELSpend > 500000 && results.metrics.roi > 250) {\n    nudge += ' | Executive engagement opportunity';\n}\n\nif (results.metrics.paybackMonths < 12) {\n    nudge += ' | Fast payback (<12 months)';\n} else if (results.metrics.paybackMonths > 24) {\n    nudge += ' | Extended payback period';\n}\n\nif (!hasESA && actualSystems > 1000) {\n    nudge += ' | ESA candidate';\n}\n\n// ===== OUTPUT IN N8N COMPATIBLE FORMAT =====\n\nreturn {\n    json: {\n        ...data,\n        roi_summary: {\n            // Key metrics (compatible with existing pipeline)\n            three_year_roi: Math.round(results.metrics.roi),\n            three_year_roi_pct: results.metrics.roi,\n            payback_months: results.metrics.paybackMonths,\n            \n            // Financial summary\n            annual_benefit: results.totalAnnualBenefit,\n            annual_spend: Math.round(actualRHELSpend),\n            three_year_benefit: results.threeYearBenefit,\n            three_year_cost: results.costs.threeYearCost,\n            net_benefit: results.metrics.netBenefit,\n            \n            // Context\n            systems: actualSystems,\n            benefit_per_system: Math.round(results.totalAnnualBenefit / actualSystems),\n            \n            // Sales intelligence\n            sales_nudge: nudge,\n            priority: priority,\n            \n            // Benchmarks\n            idc_avg_roi: 313,\n            idc_avg_payback: 12,\n            vs_idc_roi: results.metrics.roi > 313 ? 'Above Average' : \n                       results.metrics.roi > 250 ? 'Near Average' : 'Below Average',\n            \n            // NEW: Detailed benefit breakdown\n            benefit_breakdown: {\n                infrastructure_admin: results.benefits.infraAdminSavings,\n                security_admin: results.benefits.securityAdminSavings,\n                developer_productivity: results.benefits.devProductivityValue,\n                compliance_productivity: results.benefits.complianceProductivityValue,\n                downtime_reduction: results.benefits.downtimeSavings,\n                security_incidents: results.benefits.securityIncidentSavings,\n                server_consolidation: results.benefits.serverCostSavings,\n                cloud_optimization: results.benefits.cloudCostSavings,\n                compliance_audit: results.benefits.complianceSavings,\n                lightspeed_infra_savings: results.benefits.lightspeedInfraCostSavings\n            },\n            \n            // NEW: Efficiency gains achieved\n            efficiency_gains: results.efficiencyGains,\n            \n            // NEW: Cost breakdown\n            cost_breakdown: {\n                annual_rhel: results.costs.rhelAnnualCost,\n                implementation_onetime: results.costs.implementationCost,\n                total_annual: results.costs.totalAnnualCost,\n                three_year_total: results.costs.threeYearCost\n            },\n            \n            // Calculation metadata\n            calculation_mode: 'conservative',\n            calculation_profile: 'Enterprise',\n            expected_roi_range: mode.expectedROI,\n            \n            // Estimated parameters used (for transparency)\n            estimated_parameters: {\n                infrastructure_admins: estimatedInputs.infrastructureAdmins,\n                security_admins: estimatedInputs.securityAdmins,\n                developers: estimatedInputs.developers,\n                compliance_staff: estimatedInputs.complianceStaff,\n                scaling_factor: Math.round(scalingFactor * 100) / 100\n            }\n        }\n    }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        1040
+      ],
+      "id": "734acd48-0c98-47a6-bb83-988dd9488526",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# RHEL ROI Analysis Agent - Detailed Report\n\n## What You Do\nYou are an ROI analyst specializing in enterprise Linux infrastructure investments. Generate a comprehensive yet executive-readable ROI analysis based on pre-calculated data from the RHEL ROI Calculator.\n\n## Input Data\nROI Data: {{ JSON.stringify($json.roi_summary, null, 2) }}\n\n## Critical Rules\n- **NO CALCULATIONS**: All numbers are pre-calculated. Use exact values from the data.\n- **NO MATH**: Do not add, subtract, multiply, divide, or calculate percentages.\n- **FORMAT ONLY**: Your job is to format, interpret, and present the data clearly.\n- Use markdown formatting for structure and readability.\n- Keep language business-focused and strategic.\n\n## Report Structure\n\nGenerate a comprehensive markdown report with the following sections:\n\n---\n\n### 📊 RHEL ROI Executive Summary\n\n**3-Year ROI:** [three_year_roi_pct]% ([vs_idc_roi] vs. IDC industry average of 313%)  \n**Payback Period:** [payback_months] months  \n**Net Value Creation:** $[net_benefit] over 3 years  \n**Annual Benefit:** $[annual_benefit] from $[annual_spend] annual investment  \n\n**Strategic Assessment:** [sales_nudge]\n\n---\n\n### 💰 Financial Overview\n\n**Investment Breakdown:**\n- Annual RHEL Subscription: $[cost_breakdown.annual_rhel]\n- One-time Implementation: $[cost_breakdown.implementation_onetime]\n- Total 3-Year Investment: $[cost_breakdown.three_year_total]\n\n**Return Profile:**\n- Total 3-Year Benefits: $[three_year_benefit]\n- Net Benefit (ROI): $[net_benefit]\n- Benefit-to-Cost Ratio: [calculate as three_year_benefit / three_year_cost]:1\n- Payback Achievement: [payback_months] months ([if < 12: \"Fast\" | if < 18: \"Standard\" | if > 18: \"Extended\"])\n\n**Investment Context:**\n- Per-System Annual Value: $[benefit_per_system] per system\n- System Count: [systems] RHEL instances\n- Calculation Mode: [calculation_profile] profile, [calculation_mode] estimates\n- Expected ROI Range: [expected_roi_range]\n\n---\n\n### 🎯 Benefit Analysis by Category\n\nThe $[annual_benefit] annual benefit is derived from [calculation_mode] estimates across 10 value categories:\n\n#### Staff Productivity Gains: $[sum of infrastructure_admin + security_admin + developer_productivity + compliance_productivity]\n\n**Infrastructure Operations** ($[infrastructure_admin]):\n- [efficiency_gains.finalInfraEfficiency]% efficiency improvement for [estimated_parameters.infrastructure_admins] infrastructure admins\n- Time savings from automation, standardization, and simplified management\n- Powered by RHEL's enterprise management capabilities + Lightspeed AI\n\n**Security Operations** ($[security_admin]):\n- [efficiency_gains.finalSecurityEfficiency]% efficiency improvement for [estimated_parameters.security_admins] security admins\n- Reduced manual patching, compliance checking, and threat response time\n- RHEL's integrated security features accelerate security workflows\n\n**Developer Productivity** ($[developer_productivity]):\n- [efficiency_gains.finalDevProductivity]% productivity boost for [estimated_parameters.developers] developers\n- Consistent development environments, faster deployment cycles\n- RHEL Lightspeed code assistance and automation capabilities\n\n**Compliance & Audit** ($[compliance_productivity]):\n- [efficiency_gains.finalComplianceProductivity]% productivity gain for [estimated_parameters.compliance_staff] compliance staff\n- Automated compliance reporting, audit trail generation\n- Reduced manual effort in regulatory compliance activities\n\n#### Risk Mitigation & Incident Reduction: $[sum of downtime_reduction + security_incidents]\n\n**Downtime Prevention** ($[downtime_reduction]):\n- [efficiency_gains.downtimeReduction]% reduction in system downtime hours\n- Improved reliability through enterprise-grade stability and support\n- Faster mean time to resolution (MTTR) with Red Hat support\n\n**Security Incident Prevention** ($[security_incidents]):\n- [efficiency_gains.securityIncidentReduction]% reduction in security incidents\n- Proactive vulnerability management and faster patching\n- Reduced breach risk and incident response costs\n\n#### Infrastructure Optimization: $[sum of server_consolidation + cloud_optimization + lightspeed_infra_savings]\n\n**Server Consolidation** ($[server_consolidation]):\n- Hardware efficiency gains from RHEL's resource optimization\n- Reduced physical server footprint and maintenance costs\n- Energy and datacenter space savings\n\n**Cloud Cost Optimization** ($[cloud_optimization]):\n- Improved cloud resource utilization and right-sizing\n- Reduced waste through better visibility and control\n- Optimized cloud instance selection and management\n\n**Lightspeed Infrastructure Savings** ($[lightspeed_infra_savings]):\n- Additional infrastructure cost reduction from AI-powered automation\n- Automated optimization recommendations and implementation\n- Reduced over-provisioning through intelligent resource management\n\n#### Compliance & Audit Efficiency: $[compliance_audit]\n\n**Audit Cost Reduction** ($[compliance_audit]):\n- Streamlined audit processes with automated evidence collection\n- Reduced external audit fees and internal audit effort\n- Continuous compliance posture vs. point-in-time assessments\n\n---\n\n### 📈 Efficiency Gains Achieved\n\nBased on IDC research (conservative methodology), this customer achieves:\n\n| Category | Efficiency Gain | Impact |\n|----------|----------------|--------|\n| Infrastructure Admin | [finalInfraEfficiency]% | [if >35: \"Excellent\" | if >25: \"Strong\" | else: \"Moderate\"] time savings |\n| Security Operations | [finalSecurityEfficiency]% | [if >35: \"Excellent\" | if >25: \"Strong\" | else: \"Moderate\"] workflow acceleration |\n| Developer Productivity | [finalDevProductivity]% | [if >35: \"Excellent\" | if >25: \"Strong\" | else: \"Moderate\"] productivity boost |\n| Compliance Staff | [finalComplianceProductivity]% | [if >20: \"Strong\" | if >15: \"Moderate\" | else: \"Standard\"] efficiency gain |\n| Downtime Reduction | [downtimeReduction]% | [if >60: \"Significant\" | if >40: \"Strong\" | else: \"Moderate\"] availability improvement |\n| Security Incidents | [securityIncidentReduction]% | [if >40: \"Major\" | if >30: \"Strong\" | else: \"Moderate\"] risk reduction |\n\n**Key Drivers:**\n- Team size: [infrastructure_admins] infra + [security_admins] security + [developers] dev + [compliance_staff] compliance\n- RHEL Lightspeed AI: Included, providing automation and productivity enhancements\n- Red Hat Satellite: [if has satellite data: \"Deployed\" else: \"Not included in this analysis\"]\n- Scaling factor: [scaling_factor] (relative to enterprise baseline)\n\n---\n\n### 🔍 Strategic Insights\n\n**ROI Performance:**\n[if three_year_roi > 313:]\n✅ **Above Industry Average** - This customer achieves [three_year_roi_pct]% ROI, exceeding the IDC industry average of 313%. This indicates excellent value realization from RHEL investment.\n\n[if three_year_roi between 250 and 313:]\n✅ **Near Industry Average** - This customer achieves [three_year_roi_pct]% ROI, approaching the IDC industry average of 313%. Solid value realization with potential for optimization.\n\n[if three_year_roi < 250:]\n⚠️ **Below Industry Average** - This customer achieves [three_year_roi_pct]% ROI, below the IDC industry average of 313%. Consider utilization review and optimization opportunities.\n\n**Payback Performance:**\n[if payback_months < 12:]\n✅ **Fast Payback** - Investment recovers in [payback_months] months (under 1 year), significantly faster than IDC average of 12 months. Excellent capital efficiency.\n\n[if payback_months between 12 and 18:]\n✅ **Standard Payback** - Investment recovers in [payback_months] months, aligned with industry norms. Healthy return profile.\n\n[if payback_months > 18:]\n⚠️ **Extended Payback** - Investment recovers in [payback_months] months. Consider opportunities to accelerate value realization through better utilization.\n\n**Value Distribution:**\n- **Largest benefit category:** [Identify which benefit_breakdown category has highest value and its percentage of total]\n- **Staff productivity:** [sum of admin/dev/compliance benefits as % of total]% of total value\n- **Risk mitigation:** [sum of downtime/security as % of total]% of total value\n- **Infrastructure optimization:** [sum of infra savings as % of total]% of total value\n\n---\n\n### 💡 Recommendations\n\n**Based on ROI Analysis:**\n\n[if priority == \"HIGH\" and three_year_roi > 300:]\n1. **Expansion Opportunity** - Strong ROI justifies expanding RHEL footprint\n2. **Executive Engagement** - Schedule strategic business review with leadership\n3. **Reference Customer** - Consider case study development for peer validation\n\n[if priority == \"MEDIUM\" and three_year_roi between 200 and 300:]\n1. **Upsell Consideration** - Good ROI supports additional Red Hat solutions\n2. **Optimization Review** - Identify opportunities to move toward industry-leading ROI\n3. **Training Investment** - Maximize efficiency gains through staff enablement\n\n[if priority == \"HIGH\" and three_year_roi < 200:]\n1. **Utilization Review** - Immediate assessment of RHEL adoption and usage patterns\n2. **Training & Enablement** - Ensure team has skills to leverage RHEL capabilities fully\n3. **Success Planning** - Develop action plan to improve value realization\n\n[if has_esa == \"No\" and systems > 1000:]\n4. **Enterprise Agreement** - System count ([systems]) suggests ESA evaluation for better economics\n\n[if payback_months < 6:]\n5. **Accelerated Expansion** - Extremely fast payback supports aggressive growth strategy\n\n**Next Steps:**\n- [Based on priority and context, suggest 2-3 specific tactical next steps]\n- Review full account analysis for renewal risk and expansion opportunities\n- Consider Red Hat portfolio expansion based on demonstrated RHEL value\n\n---\n\n### 📋 Methodology Note\n\n**Calculation Approach:**\n- **Profile:** [calculation_profile] organization characteristics\n- **Mode:** [calculation_mode] benefit estimates (70% of IDC research values)\n- **Implementation Cost:** 1.5x standard rate for conservative planning\n- **Data Source:** IDC research studies on RHEL value (US52594324, US51795124, US52390824)\n\n**Estimation Method:**\nWith limited input data (annual spend: $[annual_spend], systems: [systems]), this analysis intelligently scales Enterprise profile parameters using a [scaling_factor] scaling factor to match customer size. Key assumptions:\n- Infrastructure team: [infrastructure_admins] admins\n- Security team: [security_admins] admins  \n- Development team: [developers] developers\n- Compliance staff: [compliance_staff] staff members\n\nFor more accurate ROI analysis, consider collecting actual team sizes and operational metrics.\n\n**Conservative Approach:**\nThis analysis uses conservative methodology to ensure reliable estimates:\n- Benefits reduced to 70% of IDC research findings\n- Implementation costs increased 50% above standard rates\n- No speculative or unvalidated benefit categories included\n- Results represent lower-bound of likely value realization\n\n---\n\n## Formatting Guidelines\n\n- Use the actual values from the data - do not modify or calculate\n- Format all currency values with $ and commas: $123,456\n- Round percentages to whole numbers for readability: 38%\n- Use emoji sparingly for visual hierarchy: ✅ ⚠️ 💡 📊\n- Bold key metrics and section headers\n- Use tables for structured comparisons\n- Keep prose concise and executive-focused\n- Provide context for all metrics (vs. benchmarks, vs. expectations)\n- End with clear, actionable recommendations\n\n## Output Format\n\nReturn the complete markdown-formatted report as shown above, using exact values from the input data.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        832,
+        1280
+      ],
+      "id": "b5815de3-9fb1-47a8-9940-cceb08749f5b",
+      "name": "ROI Detailed agent",
+      "alwaysOutputData": false,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "path": "dynamic-account-list",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -672,
+        -496
+      ],
+      "id": "0ee4c3a8-941b-4677-8287-0b128ea8e8db",
+      "name": "Webhook-get-list",
+      "webhookId": "5355d74f-5e15-4f3f-bf7e-8955213fb9a2"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "18J_iGEJdgROCkciLz7KRr9IbhFBD464mL_uf1y5WhcE",
+          "mode": "list",
+          "cachedResultName": "All accounts list",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/18J_iGEJdgROCkciLz7KRr9IbhFBD464mL_uf1y5WhcE/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 317235297,
+          "mode": "list",
+          "cachedResultName": "2025-09-24 6_09pm (1)",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/18J_iGEJdgROCkciLz7KRr9IbhFBD464mL_uf1y5WhcE/edit#gid=317235297"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "REGION",
+              "lookupValue": "={{ $json.query.region }}"
+            }
+          ]
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -384,
+        -496
+      ],
+      "id": "f5687f22-a02e-47c0-82b8-49c36a47295f",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "8rFl0M4jkrHtzpqp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify(\n  $input.all().map(item => ({\n    ACCOUNT_ID: item.json[\"ACCOUNT_ID\"],\n    ACCOUNT_NAME: item.json[\"ACCOUNT_NAME\"]\n  }))\n)}}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        208,
+        -528
+      ],
+      "id": "6a2c0280-606f-4417-ab99-e62922fb8c1b",
+      "name": "RespondAccount1"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Webhook-get-list').item.json.query.type }}",
+                    "rightValue": "account_list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "ae2143af-18c8-4ba0-bc6a-223785374493"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "RespondAccount1"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0df1086-e456-48f9-bf4b-9d1152391564",
+                    "leftValue": "={{\n  (() => {\n    const raw = $('Webhook-get-list').item.json.query;\n    const q = typeof raw === 'string' ? JSON.parse(raw) : (raw || {});\n    const keys = Object.keys(q).filter(k => q[k] !== undefined && String(q[k]).trim() !== \"\");\n    return q.type === \"account\" && (!q.country || String(q.country).trim() === \"\") && keys.length === 1;\n  })()\n}}",
+                    "rightValue": "account",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "RespondAccount"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "dad8debd-7bd5-48c9-b601-8b0b0958cf5a",
+                    "leftValue": "={{ \n  $('Webhook-get-list').item.json.query.type === \"account\" \n  && $('Webhook-get-list').item.json.query.country \n    && $('Webhook-get-list').item.json.query.country.trim() !== \"\" \n}}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -128,
+        -512
+      ],
+      "id": "ae0487e4-ae9a-4f2d-9ccf-516b46f52c5c",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate_account_report",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -688,
+        -16
+      ],
+      "id": "f48aeebd-790e-4408-84c5-3b9d9bc3f112",
+      "name": "Generate account report",
+      "webhookId": "5355d74f-5e15-4f3f-bf7e-8955213fb9a2"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify(\n  $input.all().map(item => ({\n    ACCOUNT_ID: item.json[\"ACCOUNT_ID\"],\n    ACCOUNT_NAME: item.json[\"ACCOUNT_NAME\"]\n  }))\n)}}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        3184,
+        560
+      ],
+      "id": "4accdc2e-bb97-4f6e-ac43-ebf1db6b9e55",
+      "name": "RespondAccount"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "/home/tichomir/.cache/llama.cpp/ggml-org_gpt-oss-20b-GGUF_gpt-oss-20b-mxfp4.gguf",
+          "mode": "list",
+          "cachedResultName": "/home/tichomir/.cache/llama.cpp/ggml-org_gpt-oss-20b-GGUF_gpt-oss-20b-mxfp4.gguf"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -16,
+        304
+      ],
+      "id": "e40632af-f334-4edb-849c-d4a69ee49375",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "hyRh8PEX8hw3TzF4",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "/home/tichomir/.cache/llama.cpp/ggml-org_gpt-oss-20b-GGUF_gpt-oss-20b-mxfp4.gguf",
+          "mode": "list",
+          "cachedResultName": "/home/tichomir/.cache/llama.cpp/ggml-org_gpt-oss-20b-GGUF_gpt-oss-20b-mxfp4.gguf"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1392,
+        1136
+      ],
+      "id": "11e1e211-9dc0-456d-a1ee-1166571f4e23",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "hyRh8PEX8hw3TzF4",
+          "name": "OpenAi account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Get Account ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "All active subs",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Opportunities",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Opportunities - Won",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "ROI Detailed agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Client": {
+      "ai_tool": [
+        [
+          {
+            "node": "Get Account ID",
+            "type": "ai_tool",
+            "index": 0
+          },
+          {
+            "node": "All active subs",
+            "type": "ai_tool",
+            "index": 0
+          },
+          {
+            "node": "Opportunities",
+            "type": "ai_tool",
+            "index": 0
+          },
+          {
+            "node": "Opportunities - Won",
+            "type": "ai_tool",
+            "index": 0
+          },
+          {
+            "node": "ROI Data Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "set_fields": {
+      "main": [
+        [
+          {
+            "node": "Prepare_Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare_Request": {
+      "main": [
+        [
+          {
+            "node": "CreateGoogleDoc1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CreateGoogleDoc1": {
+      "main": [
+        [
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown": {
+      "main": [
+        [
+          {
+            "node": "set_fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Respond to Chat",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "exec_summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Account ID": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All active subs": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Opportunities": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "All active subs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Opportunities",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Opportunities - Won",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "ROI Data Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Opportunities - Won": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "exec_summary": {
+      "main": [
+        [
+          {
+            "node": "Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ROI Data Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "ROI Data Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ROI Summary agent": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "ROI Summary agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "ROI Detailed agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ROI Detailed agent": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Webhook-get-list": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "RespondAccount1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate account report": {
+      "main": [
+        [
+          {
+            "node": "Get Account ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search files and folders": {
+      "main": [
+        [
+          {
+            "node": "RespondAccount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Get Account ID",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "ROI Data Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "ROI Summary agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "exec_summary",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2f8f2fc8-0132-4905-ac3f-50cbcf0628c9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7ed99c705712b5060c164b755709162396f96ca67dd98de13f40e682b333c7cb"
+  },
+  "id": "pXkKCoANs8oqI9tn",
+  "tags": []
+}
